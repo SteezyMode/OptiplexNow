@@ -117,6 +117,8 @@ const char *now_ui_theme_css(void)
 "#detail {font-size:10px;color:#aaa79e;}"
 "#rule {background:#75534b;min-height:1px;}"
 "#section {font-weight:800;color:#b8b4ac;font-size:11px;letter-spacing:1px;}"
+"button#metric-group {background:transparent;background-image:none;box-shadow:none;border:1px solid transparent;border-radius:0;padding:1px;min-width:0;min-height:0;outline-style:none;}"
+"button#metric-group:hover,button#metric-group:focus {background:transparent;border-color:#c47d65;box-shadow:none;}"
 "#metric {background:#171918;border:1px solid #444b46;color:#ece8e0;padding:8px 9px;font-size:12px;font-weight:700;}"
 "#drivemetric {background:#171918;border:1px solid #444b46;padding:8px 10px;}"
 "#nowsearchresults,#nowsearchresults viewport,#nowsearchlist,#nowsearchlist row {background:#171918;color:#ece8e0;}"

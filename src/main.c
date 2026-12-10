@@ -1308,72 +1308,87 @@ static void on_managed_games_recover(void *widget,void *data){
   managed_games.user,managed_games.cancel,managed_games_recovery_done,NULL);
  g_free(helper);
 }
-/* Local-only launch preference, deliberately not included in shared presets.
- * Direct mode uses Wolf's existing paired-client authorization, NOT a grant
- * for managed host operations. Only opt in on a host with a verified direct
- * Steam catalog and persistent workspace. */
+/* The paired Moonlight identity is the Games authorization for direct
+ * streaming on the household host. Restricted host operations remain separate.
+ * No launch-mode setting, Wolf UI handoff, or managed SSH fallback. */
 static GSubprocess *direct_steam_process=NULL;
-static char *steam_client_profile_path(void){
- return g_build_filename(g_get_user_config_dir(),"optiplex-desk","steam-client.ini",NULL);
+static gboolean direct_steam_checking=FALSE;
+
+typedef struct {
+ char *host;
+ char *commands[4];
+ gboolean flatpak[4];
+ int count;
+ gboolean projector;
+} DirectSteamLaunch;
+
+static void direct_steam_launch_free(gpointer data){
+ DirectSteamLaunch *launch=data;
+ for(int i=0;i<launch->count;i++)g_free(launch->commands[i]);
+ g_free(launch->host);g_free(launch);
 }
-static int steam_client_profile(void){
+
+static void direct_steam_add(DirectSteamLaunch *launch,const char *command,gboolean flatpak){
+ if(!command || !*command || launch->count>=4)return;
+ for(int i=0;i<launch->count;i++)
+  if(!strcmp(launch->commands[i],command))return;
+ int i=launch->count++;
+ launch->commands[i]=g_strdup(command);
+ launch->flatpak[i]=flatpak;
+}
+
+/* Detect the actual 1024x768 display; the older preview's local projector
+ * preference is accepted for migration only, not exposed in the UI. */
+static gboolean direct_steam_projector(void){
+ GdkDisplay *display=gdk_display_get_default();
+ if(display){
+  GdkMonitor *monitor=gdk_display_get_primary_monitor(display);
+  if(!monitor && gdk_display_get_n_monitors(display)==1)
+   monitor=gdk_display_get_monitor(display,0);
+  if(monitor){
+   GdkRectangle geometry;
+   gdk_monitor_get_geometry(monitor,&geometry);
+   if(geometry.width==1024 && geometry.height==768)return TRUE;
+  }
+ }
  GKeyFile *file=g_key_file_new();
- char *path=steam_client_profile_path();
- int profile=0;
+ char *path=g_build_filename(g_get_user_config_dir(),"optiplex-desk","steam-client.ini",NULL);
+ gboolean projector=FALSE;
  if(g_key_file_load_from_file(file,path,G_KEY_FILE_NONE,NULL)){
   char *host=g_key_file_get_string(file,"Steam","host",NULL);
   char *mode=g_key_file_get_string(file,"Steam","profile",NULL);
-  if(host && !strcmp(host,cfg[0])){
-   if(!g_strcmp0(mode,"native"))profile=1;
-   else if(!g_strcmp0(mode,"appimage"))profile=2;
-   else if(!g_strcmp0(mode,"flatpak"))profile=3;
-   else if(!g_strcmp0(mode,"projector"))profile=4;
-  }
+  projector=host && !strcmp(host,cfg[0]) && !g_strcmp0(mode,"projector");
   g_free(host);g_free(mode);
  }
  g_free(path);g_key_file_unref(file);
- return profile;
+ return projector;
 }
-static void on_steam_client_profile(GtkWidget *widget,gpointer parent){
- (void)widget;
- if(!now_valid_host(cfg[0])){
-  managed_games_message("SET SERVER IN SETTINGS");return;
- }
- GtkWidget *dialog=gtk_dialog_new_with_buttons("Steam launch profile",
-  GTK_WINDOW(parent?parent:win),GTK_DIALOG_MODAL,
-  "Cancel",GTK_RESPONSE_CANCEL,"Save",GTK_RESPONSE_OK,NULL);
- GtkWidget *area=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
- gtk_container_set_border_width(GTK_CONTAINER(area),14);
- GtkWidget *combo=gtk_combo_box_text_new();
- const char *modes[]={"managed","native","appimage","flatpak","projector"};
- const char *labels[]={"Managed Steam (existing default)",
-  "Direct Steam — installed Moonlight","Direct Steam — AppImage",
-  "Direct Steam — Flatpak","Direct Steam — Snap (XWayland)"};
- for(int i=0;i<5;i++)gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo),labels[i]);
- gtk_combo_box_set_active(GTK_COMBO_BOX(combo),steam_client_profile());
- gtk_container_add(GTK_CONTAINER(area),combo);
- GtkWidget *hint=gtk_label_new("Direct Steam requires an already paired, owner-approved client and a host with a working direct Steam application. This preference stays on this computer. Configure video quality in Moonlight.");
- gtk_label_set_line_wrap(GTK_LABEL(hint),TRUE);
- gtk_label_set_max_width_chars(GTK_LABEL(hint),48);
- gtk_container_add(GTK_CONTAINER(area),hint);
- gtk_widget_show_all(dialog);
- if(gtk_dialog_run(GTK_DIALOG(dialog))==GTK_RESPONSE_OK){
-  int choice=gtk_combo_box_get_active(GTK_COMBO_BOX(combo));
-  if(choice>=0 && choice<5){
-   GKeyFile *file=g_key_file_new();
-   char *path=steam_client_profile_path();
-   char *dir=g_path_get_dirname(path);
-   g_key_file_set_string(file,"Steam","host",cfg[0]);
-   g_key_file_set_string(file,"Steam","profile",modes[choice]);
-   if(g_mkdir_with_parents(dir,0700)==0 &&
-      g_key_file_save_to_file(file,path,NULL))
-    managed_games_message("STEAM LAUNCH PROFILE SAVED");
-   else managed_games_message("COULD NOT SAVE STEAM LAUNCH PROFILE");
-   g_free(dir);g_free(path);g_key_file_unref(file);
+
+/* Check installed candidates off the GTK thread. Read-only listing must
+ * succeed with the intended host before a stream is started. Never pair,
+ * change host data, or retry a potentially successful stream launch here. */
+static void direct_steam_check(GTask *task,gpointer source,gpointer data,GCancellable *cancel){
+ (void)source;(void)cancel;
+ DirectSteamLaunch *launch=data;
+ for(int i=0;i<launch->count;i++){
+  char *argv[10];
+  int n=0;
+  if(launch->projector){
+   argv[n++]="env";argv[n++]="QT_QPA_PLATFORM=xcb";argv[n++]="SDL_VIDEODRIVER=x11";
+  }
+  argv[n++]=launch->commands[i];
+  if(launch->flatpak[i]){
+   argv[n++]="run";argv[n++]="com.moonlight_stream.Moonlight";
+  }
+  argv[n++]="list";argv[n++]=launch->host;argv[n]=NULL;
+  char output[16384];
+  if(now_run(argv,output,sizeof output,12)==0 && strstr(output,"Steam")){
+   g_task_return_int(task,i);return;
   }
  }
- gtk_widget_destroy(dialog);
+ g_task_return_int(task,-1);
 }
+
 static void direct_steam_exited(GObject *source,GAsyncResult *result,gpointer unused){
  (void)unused;
  GError *error=NULL;
@@ -1383,51 +1398,90 @@ static void direct_steam_exited(GObject *source,GAsyncResult *result,gpointer un
  managed_games_message(ok?"MOONLIGHT CLOSED. READY TO PLAY":
   "MOONLIGHT EXITED WITH AN ERROR. CHECK HOST AND CLIENT");
 }
-static void launch_direct_steam(int profile){
- if(!now_valid_host(cfg[0])){
-  managed_games_message("SET SERVER IN SETTINGS");return;
+
+static void direct_steam_ready(GObject *source,GAsyncResult *result,gpointer unused){
+ (void)source;(void)unused;
+ GTask *task=G_TASK(result);
+ DirectSteamLaunch *launch=g_task_get_task_data(task);
+ int i=g_task_propagate_int(task,NULL);
+ direct_steam_checking=FALSE;
+ if(strcmp(launch->host,cfg[0])){
+  managed_games_message("SERVER CHANGED. CLICK PLAY STEAM AGAIN");return;
+ }
+ if(i<0 || i>=launch->count){
+  managed_games_message("NO PAIRED MOONLIGHT CLIENT CAN SEE STEAM. CHECK HOST CONNECTION");return;
  }
  if(direct_steam_process || managed_games.running || managed_games.playing ||
     managed_games.observing || managed_games.reconcile_id ||
     managed_games.finished_observed || managed_games.stream_process){
   managed_games_message("GAMES SESSION ALREADY IN PROGRESS");return;
  }
- char *native=profile==1?g_find_program_in_path("moonlight"):NULL;
- if(profile==1 && !native && access("/snap/bin/moonlight",X_OK)==0)
-  native=g_strdup("/snap/bin/moonlight");
- const char *portable=profile==2?find_appimage():NULL;
- const gchar *installed[]={native,"stream",cfg[0],"Steam",NULL};
- const gchar *appimage[]={portable,"stream",cfg[0],"Steam",NULL};
- const gchar *flatpak[]={"flatpak","run","com.moonlight_stream.Moonlight",
-  "stream",cfg[0],"Steam",NULL};
- /* Moonlight owns the saved resolution, FPS, bitrate and decoder settings. */
- const gchar *projector[]={"/snap/bin/moonlight","stream",cfg[0],"Steam",NULL};
- const gchar *const *argv=profile==1?installed:profile==2?appimage:
-  profile==3?flatpak:projector;
- if(!argv[0] || (profile==3 && !flatpak_has("com.moonlight_stream.Moonlight")) ||
-    (profile==4 && access(projector[0],X_OK)!=0)){
-  g_free(native);
-  managed_games_message("SELECTED MOONLIGHT NOT INSTALLED. CHECK GAMES SETTINGS");return;
+ const gchar *argv[32];
+ int n=0;
+ argv[n++]=launch->commands[i];
+ if(launch->flatpak[i]){
+  argv[n++]="run";argv[n++]="com.moonlight_stream.Moonlight";
  }
+ argv[n++]="stream";argv[n++]=launch->host;argv[n++]="Steam";
+ if(launch->projector){
+  /* A plain CLI launch used 1024x768 despite saved custom resolution.
+   * Use the physically verified supersampled projector configuration. */
+  const gchar *options[]={"--display-mode","borderless","--resolution","1280x960",
+   "--fps","60","--bitrate","31000","--video-codec","H.264",
+   "--video-decoder","hardware","--no-vsync","--no-frame-pacing",
+   "--no-performance-overlay",NULL};
+  for(int j=0;options[j];j++)argv[n++]=options[j];
+ }
+ argv[n]=NULL;
  GSubprocessLauncher *launcher=g_subprocess_launcher_new(G_SUBPROCESS_FLAGS_NONE);
- if(profile==4){
+ if(launch->projector){
   g_subprocess_launcher_setenv(launcher,"QT_QPA_PLATFORM","xcb",TRUE);
   g_subprocess_launcher_setenv(launcher,"SDL_VIDEODRIVER","x11",TRUE);
  }
  GError *error=NULL;
  direct_steam_process=g_subprocess_launcher_spawnv(launcher,argv,&error);
- g_object_unref(launcher);g_free(native);g_clear_error(&error);
+ g_object_unref(launcher);g_clear_error(&error);
  if(!direct_steam_process){
-  managed_games_message("COULD NOT START SELECTED MOONLIGHT");return;
+  managed_games_message("COULD NOT START MOONLIGHT");return;
  }
  managed_games_message("OPENING STEAM IN MOONLIGHT...");
  g_subprocess_wait_check_async(direct_steam_process,NULL,direct_steam_exited,NULL);
 }
+
 static void launch_steam(void){
- int profile=steam_client_profile();
- if(direct_steam_process){managed_games_message("MOONLIGHT ALREADY OPEN");return;}
- if(profile)launch_direct_steam(profile);
- else managed_games_begin(FALSE,FALSE);
+ if(!now_valid_host(cfg[0])){
+  managed_games_message("SET SERVER IN SETTINGS");return;
+ }
+ if(direct_steam_checking || direct_steam_process || managed_games.running ||
+    managed_games.playing || managed_games.observing || managed_games.reconcile_id ||
+    managed_games.finished_observed || managed_games.stream_process){
+  managed_games_message("GAMES SESSION ALREADY IN PROGRESS");return;
+ }
+ DirectSteamLaunch *launch=g_new0(DirectSteamLaunch,1);
+ launch->host=g_strdup(cfg[0]);
+ launch->projector=direct_steam_projector();
+ char *native=g_find_program_in_path("moonlight");
+ const char *snap=access("/snap/bin/moonlight",X_OK)==0?"/snap/bin/moonlight":NULL;
+ const char *portable=find_appimage();
+ char *flatpak=g_find_program_in_path("flatpak");
+ if(launch->projector)direct_steam_add(launch,snap,FALSE);
+ if(!launch->projector && *cfg[9])direct_steam_add(launch,portable,FALSE);
+ direct_steam_add(launch,native,FALSE);
+ direct_steam_add(launch,snap,FALSE);
+ direct_steam_add(launch,portable,FALSE);
+ if(flatpak && flatpak_has("com.moonlight_stream.Moonlight"))
+  direct_steam_add(launch,flatpak,TRUE);
+ g_free(native);g_free(flatpak);
+ if(!launch->count){
+  direct_steam_launch_free(launch);
+  on_games_setup(NULL,NULL);return;
+ }
+ direct_steam_checking=TRUE;
+ managed_games_message("CONNECTING TO STEAM...");
+ GTask *task=g_task_new(NULL,NULL,direct_steam_ready,NULL);
+ g_task_set_task_data(task,launch,direct_steam_launch_free);
+ g_task_run_in_thread(task,direct_steam_check);
+ g_object_unref(task);
 }
 static void on_play_steam(GtkWidget*w,gpointer data){(void)w;(void)data;launch_steam();}
 static void open_games_settings(GtkWidget*w,gpointer data){
@@ -1992,8 +2046,6 @@ static void on_games_setup(void*w,void*p){(void)w;
  g_signal_connect_data(games_install,"clicked",(GCallback)on_games_action,(void*)(long)101,NULL,0);add(row,games_install,1);
  GtkWidget*choose=button("USE APPIMAGE","setupaction");
  g_signal_connect_data(choose,"clicked",(GCallback)on_games_action,(void*)(long)105,NULL,0);add(col,choose,0);
- GtkWidget*profile=button("STEAM LAUNCH PROFILE","setupaction");
- g_signal_connect(profile,"clicked",G_CALLBACK(on_steam_client_profile),d);add(col,profile,0);
  GtkWidget*pairbutton=button("CONNECT TO GAME HOST","setupaction");
  g_signal_connect_data(pairbutton,"clicked",(GCallback)on_games_action,(void*)(long)103,NULL,0);add(row,pairbutton,1);
  GtkWidget*request_owner=button("APPROVE THIS DEVICE (OWNER QR)","setupaction");
@@ -2108,7 +2160,7 @@ static void on_downloads_tab(GtkWidget *widget,gpointer unused){
 }
 static void on_tile(void*widget,void*data){(void)widget;int n=(int)(long)data;
  if(n==0){
-   if(has_moonlight())launch_steam();else open_games_settings(NULL,NULL);
+   launch_steam();
  }else if(n==1)on_videos_tab(NULL,NULL);
  else if(n==2)on_music_tab(NULL,NULL);
  else if(n==4)launch_torrents();

@@ -67,8 +67,8 @@ static void check_assistant(gboolean existing_setup)
     g_assert_true(gtk_window_get_modal(GTK_WINDOW(wizard)));
     g_assert_cmpint(gtk_assistant_get_n_pages(GTK_ASSISTANT(wizard)), ==, 4);
     const char *titles[] = {
-        "NOW Setup: Tailscale", "NOW Setup: Server",
-        "NOW Setup: Games", "NOW Setup: Finish"
+        "Bruiser Setup: Tailscale", "Bruiser Setup: Server",
+        "Bruiser Setup: Games", "Bruiser Setup: Finish"
     };
     const GtkAssistantPageType types[] = {
         GTK_ASSISTANT_PAGE_INTRO, GTK_ASSISTANT_PAGE_CONTENT,

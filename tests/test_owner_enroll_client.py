@@ -159,7 +159,7 @@ class EnrollmentClientTests(unittest.TestCase):
         self.assertIn("or self.phone_approval_mode", client_ui)
         self.assertIn("submit_moonlight_proof(self.host, answer)", client_ui)
         self.assertIn('answer.get("status") == "already_authorized"', client_ui)
-        self.assertIn("ALREADY AUTHORIZED for NOW-managed host services.", client_ui)
+        self.assertIn("ALREADY AUTHORIZED for Bruiser-managed host services.", client_ui)
         self.assertIn("NOW OWNER-SERVICE ACCESS VERIFIED.", client_ui)
         self.assertIn("NOW approval does not revoke or gate that direct streaming.", client_ui)
         self.assertIn("WOLF PAIRING IS INDEPENDENT.", main)

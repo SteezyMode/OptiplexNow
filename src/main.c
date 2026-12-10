@@ -2024,30 +2024,30 @@ static void on_restart_streaming(void *w, void *parent) {
 }
 
 static void on_games_setup(void*w,void*p){(void)w;
- GtkWidget*d=gtk_dialog_new_with_buttons("Games",GTK_WINDOW(p?p:win),1,"CLOSE",GTK_RESPONSE_CANCEL,NULL);
- gtk_window_set_default_size(GTK_WINDOW(d),440,420);
+ GtkWidget*d=gtk_dialog_new_with_buttons("Bruiser | Streaming Settings",GTK_WINDOW(p?p:win),1,"CLOSE",GTK_RESPONSE_CANCEL,NULL);
+ gtk_window_set_default_size(GTK_WINDOW(d),540,580);
  gtk_window_set_resizable(GTK_WINDOW(d),TRUE);
  GtkWidget*area=gtk_dialog_get_content_area(GTK_DIALOG(d));
  GtkWidget*col=gtk_box_new(GTK_ORIENTATION_VERTICAL,11);
  GtkWidget*scroll=gtk_scrolled_window_new(NULL,NULL);
  gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),GTK_POLICY_NEVER,GTK_POLICY_AUTOMATIC);
- gtk_widget_set_size_request(scroll,-1,290);
- gtk_container_add(GTK_CONTAINER(area),scroll);
+ gtk_widget_set_hexpand(scroll,TRUE);
+ gtk_widget_set_vexpand(scroll,TRUE);
+ gtk_box_pack_start(GTK_BOX(area),scroll,TRUE,TRUE,0);
  gtk_container_set_border_width(GTK_CONTAINER(col),14);gtk_container_add(GTK_CONTAINER(scroll),col);
  add(col,label("MOONLIGHT + WOLF","modalheading"),0);
  games_state=label(moonlight_mode_name(),"gameshint");add(col,games_state,0);
- GtkWidget*address=label("","helper");char text[600];snprintf(text,sizeof text,"WOLF HOST   %s",*cfg[0]?cfg[0]:"SET SERVER IP IN SETTINGS");gtk_label_set_text(GTK_LABEL(address),text);add(col,address,0);
- GtkWidget*explanation=label("Moonlight pairing and managed owner Games access are separate. This device needs explicit restricted owner approval to launch Steam or use private Downloads. Remote owner pairing requires the opt-in Tailscale host service; the legacy path needs preapproved owner SSH.","helper");
+ GtkWidget*address=label("","helper");char text[600];snprintf(text,sizeof text,"WOLF HOST   %s",*cfg[0]?cfg[0]:"SET SERVER IP IN SETTINGS");gtk_label_set_text(GTK_LABEL(address),text);gtk_label_set_line_wrap(GTK_LABEL(address),TRUE);add(col,address,0);
+ GtkWidget*explanation=label("Moonlight pairing and managed owner Games access are separate. Direct Steam streaming requires Moonlight pairing. Managed host controls and private Downloads require separate owner approval. Remote owner pairing requires the opt-in Tailscale host service; the legacy path needs preapproved owner SSH.","helper");
  gtk_label_set_line_wrap(GTK_LABEL(explanation),TRUE);
- gtk_label_set_max_width_chars(GTK_LABEL(explanation),46);
+ gtk_label_set_max_width_chars(GTK_LABEL(explanation),56);
  add(col,explanation,0);
- GtkWidget*row=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);add(col,row,0);
  games_install=button(has_moonlight()?"OPEN MOONLIGHT":"INSTALL MOONLIGHT","setupaction");
- g_signal_connect_data(games_install,"clicked",(GCallback)on_games_action,(void*)(long)101,NULL,0);add(row,games_install,1);
+ g_signal_connect_data(games_install,"clicked",(GCallback)on_games_action,(void*)(long)101,NULL,0);add(col,games_install,0);
  GtkWidget*choose=button("USE APPIMAGE","setupaction");
  g_signal_connect_data(choose,"clicked",(GCallback)on_games_action,(void*)(long)105,NULL,0);add(col,choose,0);
  GtkWidget*pairbutton=button("CONNECT TO GAME HOST","setupaction");
- g_signal_connect_data(pairbutton,"clicked",(GCallback)on_games_action,(void*)(long)103,NULL,0);add(row,pairbutton,1);
+ g_signal_connect_data(pairbutton,"clicked",(GCallback)on_games_action,(void*)(long)103,NULL,0);add(col,pairbutton,0);
  GtkWidget*request_owner=button("APPROVE THIS DEVICE (OWNER QR)","setupaction");
  g_signal_connect_data(request_owner,"clicked",(GCallback)on_games_action,
    (void*)(long)106,NULL,0);add(col,request_owner,0);
@@ -2063,7 +2063,7 @@ static void on_games_setup(void*w,void*p){(void)w;
  gtk_label_set_line_wrap(GTK_LABEL(recover_hint),TRUE);add(col,recover_hint,0);
  GtkWidget*stop=button("STOP OWNER STEAM (CONFIRM)","setupaction");
  g_signal_connect_data(stop,"clicked",(GCallback)on_managed_games_stop,NULL,NULL,0);add(col,stop,0);
- games_notice=label("","gameshint");add(col,games_notice,0);
+ games_notice=label("","gameshint");gtk_label_set_line_wrap(GTK_LABEL(games_notice),TRUE);add(col,games_notice,0);
  gtk_widget_show_all(d);gtk_dialog_run(GTK_DIALOG(d));
  games_notice=NULL;games_state=NULL;games_install=NULL;gtk_widget_destroy(d);
 }

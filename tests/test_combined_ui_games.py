@@ -87,6 +87,14 @@ class CombinedGamesUITests(unittest.TestCase):
         self.assertIn('src/desktop_autostart.c', MAKE)
         self.assertIn('check-desktop-autostart:', MAKE)
 
+    def test_streaming_setup_uses_expandable_single_column(self):
+        dialog = SOURCE.split("static void on_games_setup(void*w,void*p){", 1)[1].split("/* COSMIC Files", 1)[0]
+        self.assertIn("gtk_window_set_default_size(GTK_WINDOW(d),540,580)", dialog)
+        self.assertIn("gtk_box_pack_start(GTK_BOX(area),scroll,TRUE,TRUE,0)", dialog)
+        self.assertIn("add(col,games_install,0)", dialog)
+        self.assertIn("add(col,pairbutton,0)", dialog)
+        self.assertNotIn("GTK_ORIENTATION_HORIZONTAL", dialog)
+
     def test_no_extra_settings_dialog_on_navigation(self):
         section = SETTINGS.split("GtkWidget *now_settings_build(",1)[1]
         self.assertNotIn('gtk_dialog_new_with_buttons("Bruiser | Settings"',section)

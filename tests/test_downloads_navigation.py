@@ -169,7 +169,7 @@ class DownloadsNavigationContract(unittest.TestCase):
         self.assertNotIn('"w_pair"', wizard)
         self.assertIn('"w_owner_approve"', wizard)
         self.assertIn("Two separate approvals: first pair Moonlight with Wolf", wizard)
-        self.assertIn("NOW owner access for managed Games and Downloads", wizard)
+        self.assertIn("Bruiser owner access for managed Games and Downloads", wizard)
         self.assertIn("Requests never authorize themselves.", wizard)
         self.assertNotIn("no-SSH client enrollment is not yet implemented.", wizard)
         self.assertIn("APPROVE THIS DEVICE (OWNER QR)", SHELL)

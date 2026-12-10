@@ -109,7 +109,7 @@ class HostPackageUpgradeTests(unittest.TestCase):
                      "media_endpoint.py", "owner_games_enroll.py"):
             self.assertIn("'" + name + "'", package_source)
         self.assertIn("owner-host-upgrade.py", package_source)
-        self.assertIn("Use installed NOW host code?", SRC.read_text())
+        self.assertIn("Use installed Bruiser host code?", SRC.read_text())
 
 
 if __name__ == "__main__":

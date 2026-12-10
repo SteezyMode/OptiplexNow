@@ -3569,7 +3569,7 @@ int main(int argc,char**argv) {
  GtkWidget *vpn_button=gtk_button_new();
  gtk_widget_set_name(vpn_button,"vpn-shortcut");
  gtk_container_add(GTK_CONTAINER(vpn_button),metric_vpn);
- gtk_widget_set_tooltip_text(vpn_button,"Open VPN settings and connection status");
+ gtk_widget_set_tooltip_text(vpn_button,"Open VPN settings and connection status. Gluetun container status from server diagnostics. Not a verified VPN egress or kill-switch test.");
  gtk_widget_add_events(vpn_button,GDK_ENTER_NOTIFY_MASK|GDK_LEAVE_NOTIFY_MASK);
  g_signal_connect(vpn_button,"enter-notify-event",G_CALLBACK(dashboard_metric_cursor),NULL);
  g_signal_connect(vpn_button,"leave-notify-event",G_CALLBACK(dashboard_metric_cursor),NULL);

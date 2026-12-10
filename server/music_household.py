@@ -18,7 +18,7 @@ from owner_access import OwnerStore, PolicyError
 from owner_enrollment import _read_private_config
 from owner_music_ssh import read_owner_music_account
 from music_device_provision import DroppedNeedleAPI, ProvisionError, ID
-from music_subsonic import endpoint_for
+from music_subsonic import endpoint_for, MusicTransportError
 from tailnet_owner_identity import own_tailnet_ipv4
 
 LIMIT=4096
@@ -26,7 +26,10 @@ NOFOLLOW=getattr(os,"O_NOFOLLOW",0)
 
 
 def _canonical(url):
-    return endpoint_for(url,"ping").removesuffix("/subsonic/rest/ping")
+    try:
+        return endpoint_for(url,"ping").removesuffix("/subsonic/rest/ping")
+    except MusicTransportError:
+        raise PolicyError("Invalid Music server URL") from None
 
 
 def _check_url(configured, requested, *, host_ip, local):

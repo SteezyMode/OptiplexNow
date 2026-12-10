@@ -36,6 +36,10 @@ class MusicTransportError(Exception):
     """Safe-to-display failure with no transport secrets or upstream HTML."""
 
 
+class MusicAccessError(MusicTransportError):
+    """Missing/rejected companion authorization, not a connectivity error."""
+
+
 class DenyRedirects(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         raise MusicTransportError("Music server redirected the request; refusing to forward credentials.")
@@ -175,10 +179,12 @@ def catalog_search(base: str, text: str) -> dict[str, Any]:
     the local OS keyring; missing/expired permission fails closed.
     """
     text = _bounded_text(text, "music discovery query", 200)
-    from music_rest import get_session, request, MusicRESTError
+    from music_rest import get_session, request, MusicRESTError, MusicAuthorizationError
     try:
         token = get_session(base)
         return request(base, "search", token=token, value=text)
+    except MusicAuthorizationError as exc:
+        raise MusicAccessError(str(exc)) from None
     except MusicRESTError as exc:
         raise MusicTransportError(str(exc)) from None
 
@@ -456,11 +462,13 @@ def main(argv: list[str] | None = None) -> int:
                 from music_rest import (
                     get_session, request as rest_request, retained_discover_rows,
                     refresh_discover_if_empty,
-                    _favorite_artist_signals, _favorite_genre_signals, MusicRESTError,
+                    _favorite_artist_signals, _favorite_genre_signals, MusicRESTError, MusicAuthorizationError,
                 )
                 try:
                     token = get_session(args.base_url)
                     result = rest_request(args.base_url, "discover", token=token)
+                except MusicAuthorizationError as exc:
+                    raise MusicAccessError(str(exc)) from None
                 except MusicRESTError as exc:
                     raise MusicTransportError(str(exc)) from None
                 # Discover is usable with only a DroppedNeedle companion
@@ -655,7 +663,7 @@ def main(argv: list[str] | None = None) -> int:
     except MusicTransportError as exc:
         # Deliberately no URL, request object, traceback, or raw remote error.
         print(str(exc), file=sys.stderr)
-        return 2
+        return 3 if isinstance(exc,MusicAccessError) else 2
 
 
 if __name__ == "__main__":

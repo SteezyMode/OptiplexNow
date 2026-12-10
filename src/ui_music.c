@@ -1957,17 +1957,23 @@ static void query_complete(GObject *unused,GAsyncResult *result,gpointer data){
  gboolean ok=g_subprocess_communicate_utf8_finish(job->process,result,
                                                 &output,NULL,&error);
  if(view && !view->closing){
+  gboolean repair_discover=FALSE;
   /* Keep paging locked during row insertion and adjustment signals. */
   if(!ok || !g_subprocess_get_successful(job->process)){
    view->song_has_more=FALSE;
    view->album_has_more=FALSE;
    view->hero_art_serial++;
    if(view->hero_row)gtk_widget_hide(view->hero_row);
+   gboolean auth_failed=ok && g_subprocess_get_if_exited(job->process) &&
+      g_subprocess_get_exit_status(job->process)==3;
+   repair_discover=auth_failed && !g_strcmp0(job->operation,"discover") &&
+     !view->auto_enroll_attempted && !view->auto_enroll_busy;
+   if(auth_failed)gtk_revealer_set_reveal_child(GTK_REVEALER(view->connect_panel),TRUE);
    status_set(view,!g_strcmp0(job->operation,"catalog_tracks")
       ? "Could not load album tracks from Discover. Try again."
       : (!g_strcmp0(job->operation,"catalog") ||
          !g_strcmp0(job->operation,"discover"))
-      ? "Discover and requests need an approved device connection."
+      ? (auth_failed?"Music access needs renewal.":"Discover is unavailable. Check Music service.")
       : "Music library unavailable. Check server access and Music connection.");
   }else{
    view->home_active=!g_strcmp0(job->operation,"home");
@@ -2070,6 +2076,8 @@ static void query_complete(GObject *unused,GAsyncResult *result,gpointer data){
     wipe_free(form);
    }
    if(!g_strcmp0(job->operation,"discover")){
+    view->auto_enroll_attempted=FALSE;
+    gtk_revealer_set_reveal_child(GTK_REVEALER(view->connect_panel),FALSE);
     if(count==0 && view->discover_building && view->discover_retry_count<8){
      view->discover_retry_count++;
      music_discover_retry_schedule(view);
@@ -2079,7 +2087,8 @@ static void query_complete(GObject *unused,GAsyncResult *result,gpointer data){
    }
   }
   view->busy=FALSE;
-  music_schedule_next_page(view);
+  if(repair_discover)music_auto_enroll(view);
+  else music_schedule_next_page(view);
  }
  g_clear_error(&error);
  g_free(output);
@@ -2310,10 +2319,12 @@ static void music_enroll_complete(GObject *unused,GAsyncResult *result,gpointer 
      g_strcmp0(job->server_url,cfg[6])==0 &&
      !g_strcmp0(output,"connected\n")){
    status_clear(view);
-   music_vault_begin(view,"lookup",NULL);
+   gtk_revealer_set_reveal_child(GTK_REVEALER(view->connect_panel),FALSE);
+   if(view->app_password && view->bound_url && !g_strcmp0(view->bound_url,cfg[6])){
+    if(view->discover_active && !view->busy)query_start(view,"discover",NULL,"Discover");
+   }else music_vault_begin(view,"lookup",NULL);
   }else{
-   status_set(view,"Music requires owner approval on this host. "
-                   "Your existing Games, Video and Downloads are unaffected.");
+   status_set(view,"Music access could not be renewed. Existing library credentials are unchanged.");
    gtk_revealer_set_reveal_child(GTK_REVEALER(view->connect_panel),TRUE);
   }
  }
@@ -2333,7 +2344,8 @@ static void music_auto_enroll(MusicView *view){
  if(!g_file_test(helper,G_FILE_TEST_IS_REGULAR)){
   g_free(helper);return;
  }
- const char *argv[]={"/usr/bin/python3",helper,cfg[0],cfg[1],cfg[6],NULL};
+ gboolean playback_ready=view->app_password && view->bound_url && !g_strcmp0(view->bound_url,cfg[6]);
+ const char *argv[]={"/usr/bin/python3",helper,cfg[0],cfg[1],cfg[6],playback_ready?"--discover-only":NULL,NULL};
  GError *error=NULL;
  GSubprocess *proc=g_subprocess_newv(argv,
        G_SUBPROCESS_FLAGS_STDIN_PIPE|G_SUBPROCESS_FLAGS_STDOUT_PIPE|
@@ -2655,14 +2667,7 @@ static void music_retry_access(GtkWidget *unused,gpointer data){
  (void)unused;
  MusicView *view=data;
  if(view->closing || view->auto_enroll_busy || view->busy)return;
- if(view->app_password && view->bound_url &&
-    !g_strcmp0(view->bound_url,cfg[6])){
-  status_clear(view);
-  return;
- }
- /* The owner may have approved Music after the initial automatic attempt.
-  * Retry the SAME restricted, already enrolled NOW device identity; do not
-  * create keys or invent a new pairing flow. */
+ /* Retry missing Discover access even when playback still works. */
  view->auto_enroll_attempted=FALSE;
  music_auto_enroll(view);
 }
@@ -2743,7 +2748,7 @@ GtkWidget *now_music_build(void (*open_url)(const char *),
   * Never require an end user to handle a DroppedNeedle provider credential. */
  GtkWidget *connect=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,6);
  GtkWidget *connect_hint=gtk_label_new(
-     "Music isn't enabled for this device yet. Ask the server owner to approve Music.");
+     "Music connection unavailable. Retry access.");
  gtk_label_set_xalign(GTK_LABEL(connect_hint),0);
  gtk_label_set_line_wrap(GTK_LABEL(connect_hint),TRUE);
  gtk_widget_set_hexpand(connect_hint,TRUE);

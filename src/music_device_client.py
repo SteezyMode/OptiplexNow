@@ -186,7 +186,7 @@ def household_request(host,user,music_url,mode,*,runner=subprocess.run,
             conn.request("POST",MUSIC_ROUTE,body=data,headers={"Content-Type":"application/json"})
             response=conn.getresponse()
             raw=response.read(MAX_REPLY+1)
-            if response.status==404:
+            if response.status==404 or (response.status==403 and raw==b'{"success":false,"status":"disabled"}'):
                 raise HouseholdUnavailable("Host needs the household Music upgrade")
             if response.status!=200:
                 raise EnrollmentError("Household Music access not enabled or unavailable")

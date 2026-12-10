@@ -1427,7 +1427,7 @@ static void direct_steam_ready(GObject *source,GAsyncResult *result,gpointer unu
   /* A plain CLI launch used 1024x768 despite saved custom resolution.
    * Use the physically verified supersampled projector configuration. */
   const gchar *options[]={"--display-mode","borderless","--resolution","1280x960",
-   "--fps","60","--bitrate","31000","--video-codec","H.264",
+   "--fps","60","--bitrate","60000","--video-codec","H.264",
    "--video-decoder","hardware","--no-vsync","--no-frame-pacing",
    "--no-performance-overlay",NULL};
   for(int j=0;options[j];j++)argv[n++]=options[j];

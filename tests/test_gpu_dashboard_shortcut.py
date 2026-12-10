@@ -22,6 +22,16 @@ class DashboardGpuShortcutTests(unittest.TestCase):
         self.assertNotIn('gtk_grid_attach(GTK_GRID(metrics),metric_gpu,1,0,1,1);', source)
         self.assertIn('"#metric {background:', self.style)
 
+    def test_dashboard_metrics_are_discoverable_shortcuts(self):
+        source = self.source
+        self.assertIn('dashboard_metric_hover(gpu_hitbox,"Open GPU power controls")', source)
+        self.assertIn('dashboard_metric_shortcut(metric_vram,"Open GPU power controls",G_CALLBACK(on_dashboard_gpu_pressed))', source)
+        for metric in ("metric_cpu", "metric_ram"):
+            self.assertIn(f'dashboard_metric_shortcut({metric},"Open System Info",G_CALLBACK(on_dashboard_info_pressed))', source)
+        self.assertIn('gdk_cursor_new_from_name(gdk_window_get_display(event->window),"pointer")', source)
+        self.assertIn('gdk_window_set_cursor(event->window,cursor)', source)
+        self.assertIn('gtk_widget_set_tooltip_text(target,tip)', source)
+
     def test_gpu_cap_label_is_explicit_and_consumption_is_not_on_dashboard(self):
         source = self.source
         self.assertIn("  ·  cap %s", source)

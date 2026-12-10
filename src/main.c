@@ -2598,6 +2598,43 @@ static void on_gpu_power_settings(GtkWidget *widget, gpointer data){
   }
   return TRUE;
  }
+ static gboolean on_dashboard_info_pressed(GtkWidget *widget, GdkEventButton *event,
+                                          gpointer unused){
+  (void)widget;(void)unused;
+  if(!event || event->type!=GDK_BUTTON_PRESS || event->button!=GDK_BUTTON_PRIMARY)
+    return FALSE;
+  on_system_info(NULL,NULL);
+  return TRUE;
+ }
+ static gboolean dashboard_metric_cursor(GtkWidget *widget, GdkEventCrossing *event,
+                                        gpointer unused){
+  (void)widget;(void)unused;
+  /* The crossing window belongs to the input-only event box, not the
+   * dashboard's shared drawing window. */
+  if(event && event->window){
+    GdkCursor *cursor=NULL;
+    if(event->type==GDK_ENTER_NOTIFY)
+      cursor=gdk_cursor_new_from_name(gdk_window_get_display(event->window),"pointer");
+    gdk_window_set_cursor(event->window,cursor);
+    if(cursor)g_object_unref(cursor);
+  }
+  return FALSE;
+ }
+ static void dashboard_metric_hover(GtkWidget *target,const char *tip){
+  gtk_event_box_set_above_child(GTK_EVENT_BOX(target),TRUE);
+  gtk_widget_add_events(target,GDK_ENTER_NOTIFY_MASK|GDK_LEAVE_NOTIFY_MASK|GDK_BUTTON_PRESS_MASK);
+  gtk_widget_set_tooltip_text(target,tip);
+  g_signal_connect(target,"enter-notify-event",G_CALLBACK(dashboard_metric_cursor),NULL);
+  g_signal_connect(target,"leave-notify-event",G_CALLBACK(dashboard_metric_cursor),NULL);
+ }
+ static GtkWidget *dashboard_metric_shortcut(GtkWidget *metric,const char *tip,GCallback callback){
+  GtkWidget *target=gtk_event_box_new();
+  gtk_event_box_set_visible_window(GTK_EVENT_BOX(target),FALSE);
+  gtk_container_add(GTK_CONTAINER(target),metric);
+  dashboard_metric_hover(target,tip);
+  g_signal_connect(target,"button-press-event",callback,NULL);
+  return target;
+ }
  static void on_settings(void*w,void*p){
  (void)w;(void)p;
  if(!main_pages)return;
@@ -3396,10 +3433,12 @@ int main(int argc,char**argv) {
  gtk_container_add(GTK_CONTAINER(gpu_hitbox),metric_gpu);
  g_signal_connect(gpu_hitbox,"button-press-event",
                   G_CALLBACK(on_dashboard_gpu_pressed),NULL);
- gtk_grid_attach(GTK_GRID(metrics),metric_cpu,0,0,1,1);
+ dashboard_metric_hover(gpu_hitbox,"Open GPU power controls");
+ gtk_grid_attach(GTK_GRID(metrics),dashboard_metric_shortcut(metric_cpu,"Open System Info",G_CALLBACK(on_dashboard_info_pressed)),0,0,1,1);
  gtk_grid_attach(GTK_GRID(metrics),gpu_hitbox,1,0,1,1);
   metric_ram=label("RAM   --","metric");metric_vram=label("VRAM   --","metric");
-  gtk_grid_attach(GTK_GRID(metrics),metric_ram,0,1,1,1);gtk_grid_attach(GTK_GRID(metrics),metric_vram,1,1,1,1);
+  gtk_grid_attach(GTK_GRID(metrics),dashboard_metric_shortcut(metric_ram,"Open System Info",G_CALLBACK(on_dashboard_info_pressed)),0,1,1,1);
+ gtk_grid_attach(GTK_GRID(metrics),dashboard_metric_shortcut(metric_vram,"Open GPU power controls",G_CALLBACK(on_dashboard_gpu_pressed)),1,1,1,1);
  GtkWidget*diskbox=gtk_box_new(GTK_ORIENTATION_VERTICAL,3);gtk_widget_set_name(diskbox,"drivemetric");
  GtkWidget*diskhead=label("STORAGE","storagehead");add(diskbox,diskhead,0);
  drive_combo=gtk_combo_box_text_new();gtk_widget_set_name(drive_combo,"drivecombo");gtk_widget_set_hexpand(drive_combo,1);

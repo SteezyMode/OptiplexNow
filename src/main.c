@@ -1348,11 +1348,11 @@ static void on_steam_client_profile(GtkWidget *widget,gpointer parent){
  const char *modes[]={"managed","native","appimage","flatpak","projector"};
  const char *labels[]={"Managed Steam (existing default)",
   "Direct Steam — installed Moonlight","Direct Steam — AppImage",
-  "Direct Steam — Flatpak","Direct Steam — 4:3 projector (Snap)"};
+  "Direct Steam — Flatpak","Direct Steam — Snap (XWayland)"};
  for(int i=0;i<5;i++)gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo),labels[i]);
  gtk_combo_box_set_active(GTK_COMBO_BOX(combo),steam_client_profile());
  gtk_container_add(GTK_CONTAINER(area),combo);
- GtkWidget *hint=gtk_label_new("Direct Steam requires an already paired, owner-approved client and a host with a working direct Steam application. This preference stays on this computer.");
+ GtkWidget *hint=gtk_label_new("Direct Steam requires an already paired, owner-approved client and a host with a working direct Steam application. This preference stays on this computer. Configure video quality in Moonlight.");
  gtk_label_set_line_wrap(GTK_LABEL(hint),TRUE);
  gtk_label_set_max_width_chars(GTK_LABEL(hint),48);
  gtk_container_add(GTK_CONTAINER(area),hint);
@@ -1400,10 +1400,8 @@ static void launch_direct_steam(int profile){
  const gchar *appimage[]={portable,"stream",cfg[0],"Steam",NULL};
  const gchar *flatpak[]={"flatpak","run","com.moonlight_stream.Moonlight",
   "stream",cfg[0],"Steam",NULL};
- const gchar *projector[]={"/snap/bin/moonlight","stream",cfg[0],"Steam",
-  "--display-mode","borderless","--resolution","1280x960","--fps","60",
-  "--bitrate","25000","--video-codec","H.264","--video-decoder","hardware",
-  "--no-vsync","--no-frame-pacing","--no-performance-overlay",NULL};
+ /* Moonlight owns the saved resolution, FPS, bitrate and decoder settings. */
+ const gchar *projector[]={"/snap/bin/moonlight","stream",cfg[0],"Steam",NULL};
  const gchar *const *argv=profile==1?installed:profile==2?appimage:
   profile==3?flatpak:projector;
  if(!argv[0] || (profile==3 && !flatpak_has("com.moonlight_stream.Moonlight")) ||

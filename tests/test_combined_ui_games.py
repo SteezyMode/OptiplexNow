@@ -62,11 +62,10 @@ class CombinedGamesUITests(unittest.TestCase):
         self.assertIn('"QT_QPA_PLATFORM","xcb"', direct)
         self.assertIn('"SDL_VIDEODRIVER","x11"', direct)
         self.assertIn('"/snap/bin/moonlight","stream",cfg[0],"Steam"', direct)
-        for flag in ('"--resolution","1280x960"', '"--fps","60"', '"--bitrate","25000"',
-                     '"--video-codec","H.264"', '"--video-decoder","hardware"',
-                     '"--display-mode","borderless"', '"--no-performance-overlay"',
-                     '"--no-vsync"', '"--no-frame-pacing"'):
-            self.assertIn(flag, direct)
+        for flag in ('--resolution', '--fps', '--bitrate', '--video-codec',
+                     '--video-decoder', '--display-mode', '--no-performance-overlay',
+                     '--no-vsync', '--no-frame-pacing'):
+            self.assertNotIn(flag, direct)
         self.assertIn('G_CALLBACK(on_steam_client_profile),d', SOURCE)
 
     def test_restricted_transport_compiled_and_tested(self):

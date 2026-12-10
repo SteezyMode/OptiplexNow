@@ -131,12 +131,12 @@ xvfb-run -a dbus-run-session -- bash -c '
       exit 1
     fi
     if xwininfo -root -tree 2>/dev/null |
-      grep -F "OptiPlex NOW | Server Review Complete" >/dev/null; then
+      grep -F "Bruiser | Server Review Complete" >/dev/null; then
       echo "NOW installed Host Setup completed real local read-only scan in GTK."
       exit 0
     fi
     if xwininfo -root -tree 2>/dev/null |
-      grep -F "OptiPlex NOW | Server Review Incomplete" >/dev/null; then
+      grep -F "Bruiser | Server Review Incomplete" >/dev/null; then
       echo "NOW Host Setup returned incomplete review" >&2
       cat "$1/stderr.log" >&2 || true
       exit 1

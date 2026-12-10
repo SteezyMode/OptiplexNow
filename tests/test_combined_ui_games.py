@@ -66,7 +66,7 @@ class CombinedGamesUITests(unittest.TestCase):
         self.assertIn('if(launch->projector){', direct)
         self.assertIn('"QT_QPA_PLATFORM","xcb"', direct)
         self.assertIn('"SDL_VIDEODRIVER","x11"', direct)
-        for flag in ('"--resolution","1280x960"', '"--fps","60"', '"--bitrate","31000"',
+        for flag in ('"--resolution","1280x960"', '"--fps","60"', '"--bitrate","60000"',
                      '"--video-codec","H.264"', '"--video-decoder","hardware"',
                      '"--display-mode","borderless"'):
             self.assertIn(flag, direct)

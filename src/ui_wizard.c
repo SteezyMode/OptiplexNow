@@ -44,7 +44,7 @@ GtkWidget *now_wizard_view_build(
     return NULL;
  GtkWidget *a=gtk_assistant_new();
  view->assistant=a;
- gtk_window_set_title(GTK_WINDOW(a),"OptiPlex Now | Setup");
+ gtk_window_set_title(GTK_WINDOW(a),"Bruiser | Setup");
  gtk_window_set_default_size(GTK_WINDOW(a),710,480);
  gtk_window_set_transient_for(GTK_WINDOW(a),parent);
  gtk_window_set_modal(GTK_WINDOW(a),TRUE);
@@ -54,7 +54,7 @@ GtkWidget *now_wizard_view_build(
  view->ts_state=label("CHECKING TAILSCALE","gameshint");add(one,view->ts_state,0);
  view->tailscale_button=wizard_button(view,one,"CONNECT TAILSCALE","w_ts",on_action,context);
  wizard_button(view,one,"NEW TO TAILSCALE? CREATE ACCOUNT ↗","w_ts_signup",on_action,context);
- add(one,label("If already signed in, NOW checks Tailscale and finds your server automatically.","helper"),0);
+ add(one,label("If already signed in, Bruiser checks Tailscale and finds your server automatically.","helper"),0);
  wizard_button(view,one,"IMPORT MY OPTIPLEX","w_import",on_action,context);
  wizard_button(view,one,"RESTORE FULL BACKUP (TRUSTED PC)","w_restore",on_action,context);
  view->preset_notice=label("","helper");add(one,view->preset_notice,0);
@@ -62,7 +62,7 @@ GtkWidget *now_wizard_view_build(
     add(one,label("EXISTING CONNECTION FOUND","helper"),0);
     wizard_button(view,one,"KEEP EXISTING SETUP","w_keep",on_action,context);
  }
- gtk_assistant_append_page(GTK_ASSISTANT(a),one);gtk_assistant_set_page_title(GTK_ASSISTANT(a),one,"NOW Setup: Tailscale");gtk_assistant_set_page_type(GTK_ASSISTANT(a),one,1);gtk_assistant_set_page_complete(GTK_ASSISTANT(a),one,1);
+ gtk_assistant_append_page(GTK_ASSISTANT(a),one);gtk_assistant_set_page_title(GTK_ASSISTANT(a),one,"Bruiser Setup: Tailscale");gtk_assistant_set_page_type(GTK_ASSISTANT(a),one,1);gtk_assistant_set_page_complete(GTK_ASSISTANT(a),one,1);
  /* Page 2: choose your server. All values are prefilled from saved configuration. */
  GtkWidget*two=gtk_box_new(GTK_ORIENTATION_VERTICAL,13);view->server_page=two;gtk_container_set_border_width(GTK_CONTAINER(two),24);
  add(two,label("FIND YOUR SERVER","modalheading"),0);
@@ -81,7 +81,7 @@ GtkWidget *now_wizard_view_build(
  g_signal_connect_data(view->user,"changed",on_validate,context,NULL,0);
  view->notice=label("","helper");add(two,view->notice,0);
  wizard_button(view,two,"NEW SERVER SETUP (PLANNED)","w_future",on_action,context);
- gtk_assistant_append_page(GTK_ASSISTANT(a),two);gtk_assistant_set_page_title(GTK_ASSISTANT(a),two,"NOW Setup: Server");gtk_assistant_set_page_type(GTK_ASSISTANT(a),two,0);
+ gtk_assistant_append_page(GTK_ASSISTANT(a),two);gtk_assistant_set_page_title(GTK_ASSISTANT(a),two,"Bruiser Setup: Server");gtk_assistant_set_page_type(GTK_ASSISTANT(a),two,0);
  /* Page 3: independent Moonlight identity for this Linux profile. */
  GtkWidget*four=gtk_box_new(GTK_ORIENTATION_VERTICAL,12);gtk_container_set_border_width(GTK_CONTAINER(four),24);
  add(four,label("CONNECT TO GAME HOST","modalheading"),0);
@@ -95,14 +95,14 @@ GtkWidget *now_wizard_view_build(
  wizard_button(view,four,"REQUEST OWNER APPROVAL (PHONE QR)","w_owner_approve",on_action,context);
  GtkWidget*owner_access_note=label(
    "Two separate approvals: first pair Moonlight with Wolf, then request "
-   "NOW owner access for managed Games and Downloads. A configured private "
+   "Bruiser owner access for managed Games and Downloads. A configured private "
    "Tailscale host listener can offer owner-phone QR approval without "
    "preapproved SSH; otherwise the host owner must enable or review "
    "enrollment. Requests never authorize themselves.", "helper");
  gtk_label_set_line_wrap(GTK_LABEL(owner_access_note),TRUE);
  add(four,owner_access_note,0);
  
- gtk_assistant_append_page(GTK_ASSISTANT(a),four);gtk_assistant_set_page_title(GTK_ASSISTANT(a),four,"NOW Setup: Games");gtk_assistant_set_page_type(GTK_ASSISTANT(a),four,0);gtk_assistant_set_page_complete(GTK_ASSISTANT(a),four,1);
+ gtk_assistant_append_page(GTK_ASSISTANT(a),four);gtk_assistant_set_page_title(GTK_ASSISTANT(a),four,"Bruiser Setup: Games");gtk_assistant_set_page_type(GTK_ASSISTANT(a),four,0);gtk_assistant_set_page_complete(GTK_ASSISTANT(a),four,1);
  /* Page 4: finish without manual URLs. */
  GtkWidget*six=gtk_box_new(GTK_ORIENTATION_VERTICAL,15);view->finish_page=six;gtk_container_set_border_width(GTK_CONTAINER(six),24);
  add(six,label("NEXT: VERIFY DEVICE ACCESS","modalheading"),0);
@@ -118,7 +118,7 @@ GtkWidget *now_wizard_view_build(
  add(six,owner_ready_note,0);
  add(six,label("Saved settings carry over between updates.","helper"),0);
  add(six,label("Open System Info from the dashboard for live hardware details.","helper"),0);
- gtk_assistant_append_page(GTK_ASSISTANT(a),six);gtk_assistant_set_page_title(GTK_ASSISTANT(a),six,"NOW Setup: Finish");gtk_assistant_set_page_type(GTK_ASSISTANT(a),six,2);gtk_assistant_set_page_complete(GTK_ASSISTANT(a),six,1);
+ gtk_assistant_append_page(GTK_ASSISTANT(a),six);gtk_assistant_set_page_title(GTK_ASSISTANT(a),six,"Bruiser Setup: Finish");gtk_assistant_set_page_type(GTK_ASSISTANT(a),six,2);gtk_assistant_set_page_complete(GTK_ASSISTANT(a),six,1);
  return a;
 }
 

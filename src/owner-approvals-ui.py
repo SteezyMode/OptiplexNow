@@ -28,7 +28,7 @@ class OwnerApprovals:
         self.running = False
         self.requests = []
         self.candidates = {}
-        self.window = Gtk.Window(title="NOW | Owner Device Approvals")
+        self.window = Gtk.Window(title="Bruiser | Owner Device Approvals")
         self.window.set_default_size(540, 440)
         self.window.connect("destroy", self.destroy)
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=11)

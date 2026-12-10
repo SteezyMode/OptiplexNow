@@ -4,7 +4,7 @@ import os, re, shutil, subprocess
 
 # Tagged releases use the committed version. PR validation can supply a
 # distinct Debian version so installation is not confused with a release.
-DEFAULT_VERSION = "1.22.6"
+DEFAULT_VERSION = "1.22.7"
 version = os.environ.get("NOW_PACKAGE_VERSION", DEFAULT_VERSION)
 if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:\+pr[0-9]+\.[0-9]+)?", version):
     raise SystemExit("Invalid NOW_PACKAGE_VERSION")
@@ -159,7 +159,7 @@ except ImportError as exc:
  raise SystemExit('ERROR: Pillow is required to package all tray icon sizes. Install python3-pil or pip install Pillow.') from exc
 (pkg/'usr/share/applications/optiplex-now.desktop').write_text('''[Desktop Entry]
 Type=Application
-Name=OptiPlex Now
+Name=Bruiser
 GenericName=Remote server launcher
 Comment=Games, video, music and remote control
 Exec=/usr/bin/optiplex-now
@@ -171,7 +171,7 @@ StartupNotify=true
 (pkg/'usr/share/applications/optiplex-desk.desktop').write_text((pkg/'usr/share/applications/optiplex-now.desktop').read_text()+'NoDisplay=true\n')
 (pkg/'usr/share/applications/optiplex-now-owner-approvals.desktop').write_text('''[Desktop Entry]
 Type=Application
-Name=NOW Owner Device Approvals (Host)
+Name=Bruiser Owner Device Approvals (Host)
 Comment=Local owner-only approval of paired streaming devices
 Exec=/usr/bin/python3 /usr/lib/optiplex-now/owner-approvals-ui.py
 Icon=optiplex-now
@@ -188,10 +188,10 @@ Version: {version}
 Section: utils
 Priority: optional
 Architecture: amd64
-Maintainer: OptiPlex Now <local@localhost>
+Maintainer: Bruiser <local@localhost>
 Depends: python3, python3-gi, gir1.2-secret-1, qrencode, python3-cryptography, gir1.2-gtk-3.0, libc6 (>= 2.34), libgtk-3-0t64 | libgtk-3-0, libfontconfig1, openssh-client, xdg-utils, gvfs-backends, gvfs-fuse, libglib2.0-bin, libssl3t64 | libssl3
 Recommends: mpv, gnome-keyring, libayatana-appindicator3-1, flatpak, curl, gvfs-backends, pkexec, libwebkit2gtk-4.1-0
-Description: OptiPlex Now remote server launcher
+Description: Bruiser remote server launcher
  Native GTK client with native tray quick actions, owner-managed Steam streaming, live hardware info and encrypted backup.
 ''')
 subprocess.run(['dpkg-deb','--build','--root-owner-group',str(pkg),str(out/f'OptiPlex-Now_{version}_amd64.deb')],check=True)

@@ -41,7 +41,7 @@ xvfb-run -a dbus-run-session -- bash -c '
     }
     if [[ -f "$XDG_RUNTIME_DIR/optiplex-now.lock" ]] &&
        [[ "$(cat "$XDG_RUNTIME_DIR/optiplex-now.lock")" = "$pid" ]] &&
-       xwininfo -root -tree 2>/dev/null | grep -Fq "OptiPlex Now"; then
+       xwininfo -root -tree 2>/dev/null | grep -Fq "Bruiser"; then
       ready=1
       break
     fi

@@ -1,5 +1,5 @@
 /*
- * NOW Host Setup: host readiness review plus separately gated pilot install.
+ * Bruiser Host Setup: host readiness review plus separately gated pilot install.
  *
  * Separate GTK3 program; avoids adding server state to the client main.c.
  * The normal CHECK THIS PC action only runs packaged read-only hardware,
@@ -76,7 +76,7 @@ static void open_host_package_upgrade(GtkButton *button, gpointer data)
                        NULL, NULL, NULL, &error)) {
         GtkWidget *alert = gtk_message_dialog_new(
             NULL, GTK_DIALOG_MODAL, GTK_MESSAGE_ERROR, GTK_BUTTONS_CLOSE,
-            "NOW host upgrade is not installed on this computer.");
+            "Bruiser host upgrade is not installed on this computer.");
         gtk_dialog_run(GTK_DIALOG(alert));
         gtk_widget_destroy(alert);
     }
@@ -125,8 +125,8 @@ static void report_complete(HostSetupUI *ui, const char *message)
     gtk_label_set_text(GTK_LABEL(ui->status), message);
     gtk_window_set_title(GTK_WINDOW(ui->window),
         g_str_has_prefix(message, "REVIEW COMPLETE.") ?
-        "OptiPlex NOW | Server Review Complete" :
-        "OptiPlex NOW | Server Review Incomplete");
+        "Bruiser | Server Review Complete" :
+        "Bruiser | Server Review Incomplete");
     gtk_widget_set_sensitive(ui->run_button, TRUE);
     gtk_widget_set_sensitive(ui->verify_services_button, TRUE);
     gtk_widget_set_sensitive(ui->dependencies_button, ui->dependencies_candidate);
@@ -228,7 +228,7 @@ static void run_read_only_step(HostSetupUI *ui)
         args, G_SUBPROCESS_FLAGS_STDOUT_PIPE |
               G_SUBPROCESS_FLAGS_STDERR_SILENCE, &error);
     if (!process) {
-        append_result(ui, "\nRead-only host tools are unavailable. Reinstall NOW.\n");
+        append_result(ui, "\nRead-only host tools are unavailable. Reinstall Bruiser.\n");
         report_complete(ui, "CHECK INCOMPLETE. NO CHANGES MADE.");
         g_clear_error(&error);
         return;
@@ -318,7 +318,7 @@ static void on_verify_services(GtkButton *button, gpointer data)
     if (ui->running || ui->installing || ui->closing)
         return;
     /* A Docker socket is root-equivalent. Use a real OS permission prompt
-     * rather than adding the ordinary NOW user to the docker group. */
+     * rather than adding the ordinary Bruiser user to the docker group. */
     const gchar *argv[] = {"/usr/bin/pkexec", "/usr/bin/python3", ADOPTION, NULL};
     GError *error = NULL;
     GSubprocess *process = g_subprocess_newv(
@@ -510,7 +510,7 @@ static void on_install_dependencies(GtkButton *button, gpointer data)
         GTK_WINDOW(ui->window), GTK_DIALOG_MODAL, GTK_MESSAGE_WARNING,
         GTK_BUTTONS_NONE, "Install Docker Engine and Compose on this clean PC?");
     gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(confirm),
-        "NOW will install Ubuntu/Pop!_OS APT packages docker.io and "
+        "Bruiser will install Ubuntu/Pop!_OS APT packages docker.io and "
         "docker-compose-v2 after administrator approval.\n"
         "APT may start Docker and change host firewall/NAT behavior.\n"
         "Existing Docker installations, package conflicts and container data "
@@ -646,7 +646,7 @@ static void on_install(GtkButton *button, gpointer data)
               G_SUBPROCESS_FLAGS_STDERR_SILENCE, &error);
     if (!process) {
         gtk_label_set_text(GTK_LABEL(ui->status),
-            "COULD NOT START OS AUTHORIZATION. NOTHING INSTALLED BY NOW.");
+            "COULD NOT START OS AUTHORIZATION. NOTHING INSTALLED BY Bruiser.");
         g_clear_error(&error);
         return;
     }
@@ -683,7 +683,7 @@ int main(int argc, char **argv)
 
     HostSetupUI *ui = g_new0(HostSetupUI, 1);
     ui->window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
-    gtk_window_set_title(GTK_WINDOW(ui->window), "OptiPlex NOW | Server Setup");
+    gtk_window_set_title(GTK_WINDOW(ui->window), "Bruiser | Server Setup");
     gtk_window_set_default_size(GTK_WINDOW(ui->window), 720, 590);
     gtk_window_set_position(GTK_WINDOW(ui->window), GTK_WIN_POS_CENTER);
     g_object_set_data_full(G_OBJECT(ui->window), "now-host-ui", ui, host_ui_free);

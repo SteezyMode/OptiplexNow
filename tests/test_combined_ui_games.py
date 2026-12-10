@@ -89,7 +89,7 @@ class CombinedGamesUITests(unittest.TestCase):
 
     def test_no_extra_settings_dialog_on_navigation(self):
         section = SETTINGS.split("GtkWidget *now_settings_build(",1)[1]
-        self.assertNotIn('gtk_dialog_new_with_buttons("OptiPlex Now | Settings"',section)
+        self.assertNotIn('gtk_dialog_new_with_buttons("Bruiser | Settings"',section)
         self.assertIn('g_signal_connect(save,"clicked",callbacks->on_save,form)',section)
         self.assertIn('.on_save=G_CALLBACK(settings_save)',SOURCE)
         self.assertIn('g_signal_connect(cancel,"clicked",callbacks->on_discard,NULL)',section)

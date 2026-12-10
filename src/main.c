@@ -155,7 +155,7 @@ static int config_save(void)
 {
     update_model_heading();
     if (!now_config_save()) {
-        fprintf(stderr, "Unable to save OptiPlex NOW configuration\n");
+        fprintf(stderr, "Unable to save Bruiser configuration\n");
         return 0;
     }
     return 1;
@@ -168,7 +168,7 @@ static void preset_alert(void*parent,const char*title,const char*msg){
  gtk_widget_show_all(d);gtk_dialog_run(GTK_DIALOG(d));gtk_widget_destroy(d);
 }
 static int preset_pick(char*out,size_t n,void*parent,int save){
- GtkWidget*d=gtk_file_chooser_dialog_new(save?"Export My OptiPlex":"Import My OptiPlex",GTK_WINDOW(parent),save?1:0,
+ GtkWidget*d=gtk_file_chooser_dialog_new(save?"Export My Bruiser":"Import My Bruiser",GTK_WINDOW(parent),save?1:0,
       "CANCEL",GTK_RESPONSE_CANCEL,save?"SAVE":"OPEN",GTK_RESPONSE_OK,NULL);
  const char*home=getenv("HOME"); if(home&&*home)gtk_file_chooser_set_current_folder(GTK_FILE_CHOOSER(d),home);
  if(save){
@@ -333,7 +333,7 @@ static void ssh_authorization_done(GObject *source, GAsyncResult *result, gpoint
 
     if (state->dialog) {
         gtk_label_set_text(GTK_LABEL(state->message), success
-            ? "ORDINARY SSH AUTHORIZED. NOW-MANAGED GAMES/DOWNLOADS REQUIRE A SEPARATE DEVICE GRANT. WOLF PAIRING IS INDEPENDENT."
+            ? "ORDINARY SSH AUTHORIZED. Bruiser-MANAGED GAMES/DOWNLOADS REQUIRE A SEPARATE DEVICE GRANT. WOLF PAIRING IS INDEPENDENT."
             : g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED)
                 ? "SSH AUTHORIZATION CANCELLED."
                 : "COULD NOT AUTHORIZE SSH ACCESS. CHECK YOUR SERVER PASSWORD "
@@ -380,7 +380,7 @@ static void pair(int relay)
     GtkWidget *instructions = gtk_label_new(
         "ADVANCED OWNER ADMINISTRATION ONLY. This installs an ordinary SSH "
         "public key into the selected server account, granting that account's "
-        "normal shell and file permissions. This is NOT the restricted NOW "
+        "normal shell and file permissions. This is NOT the restricted Bruiser "
         "Games/Downloads device approval. Confirm the server fingerprint, "
         "then enter the server account password. The private key stays local.");
     gtk_label_set_line_wrap(GTK_LABEL(instructions), TRUE);
@@ -422,7 +422,7 @@ static void tailscale_install_done(GObject *source, GAsyncResult *result, gpoint
             GTK_MESSAGE_DIALOG(notice),
             "The installation was cancelled or could not finish. "
             "Check that an administrator account and internet access are available. "
-            "You can retry from NOW or open Tailscale's official setup guide.");
+            "You can retry from Bruiser or open Tailscale's official setup guide.");
         gtk_dialog_add_buttons(GTK_DIALOG(notice), "Close", GTK_RESPONSE_CLOSE,
                                "Open setup guide", GTK_RESPONSE_HELP, NULL);
         int action = gtk_dialog_run(GTK_DIALOG(notice));
@@ -459,7 +459,7 @@ static void setup_tailscale(void)
         "Install Tailscale on this computer?");
     gtk_message_dialog_format_secondary_text(
         GTK_MESSAGE_DIALOG(dialog),
-        "NOW will request your administrator password through the desktop "
+        "Bruiser will request your administrator password through the desktop "
         "authorization dialog, add Tailscale's official signed package repository "
         "on supported Debian/Ubuntu systems, and install its service. "
         "Existing Tailscale installations are not changed.");
@@ -558,7 +558,7 @@ static gboolean finish_on_main(void *arg) {
    update_model_heading();
    const char *s=r->success==1?"● ONLINE":r->success==2?"● PAIR SSH":r->success==3?"● TAILSCALE OFF":"● OFFLINE";
    gtk_label_set_text(GTK_LABEL(indicator),s);
-   if(tray_icon){char tip[100];snprintf(tip,sizeof tip,"OptiPlex Now | %s",s+2);gtk_status_icon_set_tooltip_text(GTK_STATUS_ICON(tray_icon),tip);}
+   if(tray_icon){char tip[100];snprintf(tip,sizeof tip,"Bruiser | %s",s+2);gtk_status_icon_set_tooltip_text(GTK_STATUS_ICON(tray_icon),tip);}
    GtkStyleContext*sty=gtk_widget_get_style_context(indicator);
    /* Old classes harmless; remove is available but style is reset below. */
    gtk_style_context_remove_class(GTK_STYLE_CONTEXT(sty),"online");gtk_style_context_remove_class(GTK_STYLE_CONTEXT(sty),"offline");gtk_style_context_remove_class(GTK_STYLE_CONTEXT(sty),"pair");
@@ -841,9 +841,9 @@ static void launch_wolf_app(const char *app){
  say("MOONLIGHT LAUNCHED — STREAM STATUS NOT VERIFIED");
 }
 /*
- * Games P0: the managed NOW path uses the restricted owner-device key,
+ * Games P0: the managed Bruiser path uses the restricted owner-device key,
  * not direct Wolf Steam or ordinary administrator SSH as a fallback.
- * This protects NOW's host-managed Games operations; it cannot veto direct
+ * This protects Bruiser's host-managed Games operations; it cannot veto direct
  * apps offered to a client independently paired to Wolf (issue #192).
  */
 /* Rootless .deb extraction is supported for MacBook beta testing when
@@ -893,7 +893,7 @@ static void managed_games_stream_exited(GObject *source,GAsyncResult *result,gpo
    managed_games_reconcile_after_exit,NULL);
  }
 }
-/* Own only the Moonlight process created by THIS NOW Games click. */
+/* Own only the Moonlight process created by THIS Bruiser Games click. */
 static gboolean managed_games_open_wolf_ui(void){
  int mode=moonlight_mode();
  const gchar*exe=find_appimage();
@@ -921,7 +921,7 @@ static void managed_games_message(const char *message){
  if(games_notice)gtk_label_set_text(GTK_LABEL(games_notice),message);
  if(games_page_status)gtk_label_set_text(GTK_LABEL(games_page_status),message);
 }
-/* Do not strand an owner in selectable Wolf UI when NOW refused the
+/* Do not strand an owner in selectable Wolf UI when Bruiser refused the
  * managed launch. Close only the subprocess opened by THIS click. A Steam
  * Create with uncertain result is never retried or forcibly stopped. */
 static void managed_games_abort_owned_stream(void){
@@ -970,7 +970,7 @@ static void managed_games_observed(GObject *source,GAsyncResult *result,gpointer
  managed_games.playing=FALSE;
  managed_games.finished_observed=TRUE;
  if(!managed_games.stream_process && !managed_games.stream_exited){
-  /* The user opened this Wolf UI outside NOW, so we cannot close it.
+  /* The user opened this Wolf UI outside Bruiser, so we cannot close it.
    * Do not strand the state machine: next Games click may invoke the
    * existing authenticated idle-only reconcile after the user closes it. */
   managed_games.finished_observed=FALSE;
@@ -1090,7 +1090,7 @@ static void managed_games_reply(GObject *source,GAsyncResult *result,gpointer da
  if(answer==NOW_GAMES_WOLF_UI_CONNECTED){
   /* Wolf can retain a registered session after the local Moonlight process
    * exits. Never interpret that server record as proof of a visible stream.
-   * NOW must launch and still own the local client before creating Steam. */
+   * Bruiser must launch and still own the local client before creating Steam. */
   if(managed_games.stream_exited){
    managed_games_finish("MOONLIGHT EXITED. STEAM NOT LAUNCHED");
    return;
@@ -1507,7 +1507,7 @@ static void on_videos_tab(GtkWidget*w,gpointer data){
  now_nav_show_page(main_pages,"videos");
 }
 /* Music is an optional, browser-authenticated service. Never pass its
- * credentials through NOW or assume that it exists on a fresh alpha host. */
+ * credentials through Bruiser or assume that it exists on a fresh alpha host. */
 static void on_music_tab(GtkWidget*w,gpointer data){
  (void)w;(void)data;
  now_nav_show_page(main_pages,"music");
@@ -1637,7 +1637,7 @@ static void install_moonlight(void)
         GTK_BUTTONS_NONE, "Install Moonlight on this computer?");
     gtk_message_dialog_format_secondary_text(
         GTK_MESSAGE_DIALOG(confirmation),
-        "OptiPlex NOW will add the official Flathub remote if needed and "
+        "Bruiser will add the official Flathub remote if needed and "
         "install Moonlight for your Linux account. It may download "
         "Moonlight and runtime dependencies. No administrator password "
         "or terminal is required.");
@@ -1912,7 +1912,7 @@ static void wolf_pair_dialog(const char *generated_pin, GtkWindow *parent)
 
     GtkWidget *content = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
     GtkWidget *hint = gtk_label_new(
-        "NOW is searching for this device. Select it when it appears and "
+        "Bruiser is searching for this device. Select it when it appears and "
         "approve it here. Refresh Now is available if needed.");
     gtk_label_set_line_wrap(GTK_LABEL(hint), TRUE);
     gtk_box_pack_start(GTK_BOX(content), hint, FALSE, FALSE, 8);
@@ -2075,7 +2075,7 @@ static void open_remote_files(void){
  if(now_program_exists("cosmic-files")){
    const char*helper="/usr/lib/optiplex-now/open-remote-files";
    if(access(helper,X_OK)!=0){
-      say("FILES HELPER MISSING. REINSTALL OPTIPLEX NOW");return;
+      say("FILES HELPER MISSING. REINSTALL Bruiser");return;
    }
    char*args[]={(char*)helper,cfg[0],cfg[1],NULL};
    now_launch(args);say("CONNECTING TO SERVER FILES");return;
@@ -2104,7 +2104,7 @@ static void on_web_gaming_maintenance(void*w,void*p){
  (void)w;(void)p;
  if(!now_valid_host(cfg[0])||!now_valid_user(cfg[1])){say("SET SERVER AND SSH USER IN SETTINGS");return;}
  const char*helper="/usr/lib/optiplex-now/web-gaming-maintenance";
- if(access(helper,X_OK)!=0){say("WEB MAINTENANCE HELPER MISSING. REINSTALL OPTIPLEX NOW");return;}
+ if(access(helper,X_OK)!=0){say("WEB MAINTENANCE HELPER MISSING. REINSTALL Bruiser");return;}
  char*args[]={(char*)helper,cfg[0],cfg[1],NULL};
  if(terminal_launch(args))say("WEB MAINTENANCE OPENED IN TERMINAL. SERVER HELPER REQUIRED.");
  else preset_alert(win,"Maintenance unavailable","No terminal emulator found. Install a terminal and retry.");
@@ -2113,7 +2113,7 @@ static void on_web_gaming_admin(void*w,void*p){
  (void)w;(void)p;
  if(!now_valid_host(cfg[0])||!now_valid_user(cfg[1])){say("SET SERVER AND SSH USER IN SETTINGS");return;}
  const char*helper="/usr/lib/optiplex-now/open-web-gaming-admin";
- if(access(helper,X_OK)!=0){say("WEB ADMIN HELPER MISSING. REINSTALL OPTIPLEX NOW");return;}
+ if(access(helper,X_OK)!=0){say("WEB ADMIN HELPER MISSING. REINSTALL Bruiser");return;}
  char*args[]={(char*)helper,cfg[0],cfg[1],NULL};
  now_launch(args);
  say("OPENING WEB GAMING ADMIN VIA SSH");
@@ -2329,7 +2329,7 @@ static void on_server_readiness(void *w,void *p)
  if(!g_spawn_async(NULL,argv,NULL,G_SPAWN_DEFAULT,NULL,NULL,NULL,&error)){
    if(error)g_error_free(error);
    preset_alert(win,"Server setup unavailable",
-       "Read-only host setup is not installed. Install the latest NOW test package.");
+       "Read-only host setup is not installed. Install the latest Bruiser test package.");
  }
 }
 
@@ -2468,8 +2468,8 @@ static int backup_progress_run(void *parent, int restore, const char *path,
     gtk_container_set_border_width(GTK_CONTAINER(col), 18);
     GtkWidget *spinner = gtk_spinner_new();
     GtkWidget *message = gtk_label_new(
-        restore ? "Restoring settings and device identity. Do not close NOW." :
-                  "Encrypting device settings and pairing identity. Do not close NOW.");
+        restore ? "Restoring settings and device identity. Do not close Bruiser." :
+                  "Encrypting device settings and pairing identity. Do not close Bruiser.");
     gtk_label_set_line_wrap(GTK_LABEL(message), TRUE);
     gtk_container_add(GTK_CONTAINER(area), col);
     add(col, spinner, 0);
@@ -2500,7 +2500,7 @@ static int full_backup_ui(void*parent,int restore){
  if(restore){
   GtkWidget*d=gtk_dialog_new_with_buttons("Confirm Restore",GTK_WINDOW(parent),1,"CANCEL",GTK_RESPONSE_CANCEL,"CONTINUE",GTK_RESPONSE_OK,NULL);
   GtkWidget*area=gtk_dialog_get_content_area(GTK_DIALOG(d));
-  GtkWidget*n=label("Restore may replace SSH keys, Moonlight settings and OptiPlex preferences.\nOnly restore on a computer you own and trust.","helper");
+  GtkWidget*n=label("Restore may replace SSH keys, Moonlight settings and Bruiser preferences.\nOnly restore on a computer you own and trust.","helper");
   gtk_label_set_line_wrap(GTK_LABEL(n),1);gtk_container_set_border_width(GTK_CONTAINER(area),16);add(area,n,0);
   gtk_widget_show_all(d);int result=gtk_dialog_run(GTK_DIALOG(d));gtk_widget_destroy(d);if(result!=GTK_RESPONSE_OK)return 0;
  }
@@ -2511,7 +2511,7 @@ static int full_backup_ui(void*parent,int restore){
  if(rc==0){
   if(restore){now_config_load();last_columns=-1;GtkAllocation dimensions={0};gtk_widget_get_allocation(win,&dimensions);reflow(dimensions.width>0?dimensions.width:660);tray_build_menu();refresh();preset_alert(parent,"Backup restored","Settings restored. Restart Moonlight to load its pairing data. Tailscale still requires sign-in on this device.");}
   else preset_alert(parent,"Backup saved","Encrypted backup saved. Keep your password safe and only restore on a trusted computer.");
- }else preset_alert(parent,"Backup failed",rc==-2?"Backup helper is missing. Reinstall OptiPlex Now.":
+ }else preset_alert(parent,"Backup failed",rc==-2?"Backup helper is missing. Reinstall Bruiser.":
        "Backup failed. Check file, password, and permissions. No settings were intentionally reset.");
  return rc==0;
 }
@@ -2571,7 +2571,7 @@ static void on_gpu_power_settings(GtkWidget *widget, gpointer data){
   }
   const char *helper="/usr/lib/optiplex-now/gpu-power-ui.py";
   if(!g_file_test(helper,G_FILE_TEST_IS_REGULAR)){
-    say("GPU CONTROLS NOT INSTALLED. UPDATE YOUR NOW CLIENT.");return;
+    say("GPU CONTROLS NOT INSTALLED. UPDATE YOUR Bruiser CLIENT.");return;
   }
   gchar *args[]={"/usr/bin/python3",(gchar *)helper,cfg[0],cfg[1],NULL};
   GError *error=NULL;
@@ -3062,7 +3062,7 @@ static void tray_popup(void *icon,guint button,guint when,void *data){
  gtk_menu_popup(GTK_MENU(tray_menu),NULL,NULL,(void*)gtk_status_icon_position_menu,icon,button,when);
 }
 /* Music controls are a separate, transient section. Never repurpose the
- * eight persisted NOW tray service-action IDs, order, or visibility mask. */
+ * eight persisted Bruiser tray service-action IDs, order, or visibility mask. */
 static void tray_music_previous(GtkWidget *unused,gpointer data){
  (void)unused;(void)data;
  now_music_previous();
@@ -3102,7 +3102,7 @@ static void tray_build_menu(void){
   * indicator's menu releases its old reference synchronously; without an
   * application ref, destroying old below may dereference freed GTK memory. */
  tray_menu=now_tray_menu_owned_new();
- tray_menu_item("Open OptiPlex Now",NOW_TRAY_OPEN_WINDOW);
+ tray_menu_item("Open Bruiser",NOW_TRAY_OPEN_WINDOW);
  unsigned mask=tray_button_mask();
  if(mask){
   tray_separator();
@@ -3175,7 +3175,7 @@ static void tray_initialize(void){
      if(new_indicator && app_indicator_set_status_fn && app_indicator_set_menu_fn){
        app_indicator=new_indicator("optiplex-now","optiplex-now-tray",0);
        if(app_indicator){
-         if(set_indicator_title)set_indicator_title(app_indicator,"OptiPlex Now");
+         if(set_indicator_title)set_indicator_title(app_indicator,"Bruiser");
          app_indicator_set_menu_fn(app_indicator,tray_menu);
          app_indicator_set_status_fn(app_indicator,1); /* ACTIVE */
          using_status_notifier=1;
@@ -3189,7 +3189,7 @@ static void tray_initialize(void){
  }
  /* XFCE Notification Area and desktops without an SNI host. */
  tray_icon=gtk_status_icon_new_from_icon_name("optiplex-now-tray");
- gtk_status_icon_set_tooltip_text(GTK_STATUS_ICON(tray_icon),"OptiPlex Now");
+ gtk_status_icon_set_tooltip_text(GTK_STATUS_ICON(tray_icon),"Bruiser");
  g_signal_connect_data(tray_icon,"activate",(GCallback)tray_toggle,NULL,NULL,0);
  g_signal_connect_data(tray_icon,"popup-menu",(GCallback)tray_popup,NULL,NULL,0);
  gtk_status_icon_set_visible(GTK_STATUS_ICON(tray_icon),1);
@@ -3250,7 +3250,7 @@ int main(int argc,char**argv) {
     }
   }
   win=gtk_window_new(GTK_WINDOW_TOPLEVEL);
-  gtk_window_set_title(GTK_WINDOW(win),"OptiPlex Now");
+  gtk_window_set_title(GTK_WINDOW(win),"Bruiser");
   gtk_window_set_default_size(GTK_WINDOW(win),initial_width,initial_height);
   gtk_window_set_resizable(GTK_WINDOW(win),TRUE);
  gtk_window_set_icon_name(GTK_WINDOW(win),"optiplex-now");gtk_window_set_position(GTK_WINDOW(win),1);

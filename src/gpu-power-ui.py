@@ -47,7 +47,7 @@ def invoke(host, user, action, value=None, *, runner=subprocess.run, source=SCRI
         if len(program) > 32768:
             raise ValueError("GPU host helper too large")
     except OSError:
-        raise RuntimeError("GPU helper missing from NOW installation") from None
+        raise RuntimeError("GPU helper missing from Bruiser installation") from None
     remote = "python3 - status" if action == "status" else f"python3 - set {value}"
     argv = ["ssh", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
             "-o", "ConnectTimeout=5", "-o", "ConnectionAttempts=1",
@@ -61,7 +61,7 @@ def invoke(host, user, action, value=None, *, runner=subprocess.run, source=SCRI
     if (result.returncode != 0 or not isinstance(result.stdout, bytes)
             or len(result.stdout) > MAX_REPLY):
         if action == "set":
-            raise RuntimeError("Power change not verified. Check NOW/LACT power limit before retrying.")
+            raise RuntimeError("Power change not verified. Check Bruiser/LACT power limit before retrying.")
         raise RuntimeError("GPU control unavailable: check owner SSH and LACT socket permissions")
     try:
         data = json.loads(result.stdout)
@@ -78,7 +78,7 @@ class PowerWindow:
         self.busy = False
         self.closed = False
         self.bounds = None
-        self.window = Gtk.Window(title="NOW | Host GPU")
+        self.window = Gtk.Window(title="Bruiser | Host GPU")
         self.window.set_default_size(440, 425)
         self.window.connect("destroy", self.on_destroy)
         area = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)

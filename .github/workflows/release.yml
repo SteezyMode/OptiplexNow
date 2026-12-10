@@ -1,4 +1,4 @@
-name: Publish OptiPlex NOW
+name: Publish Bruiser
 
 # Marked, CI-verified Current/Private Alpha publications (including v1.22.0).
 # Unmarked main pushes and PRs are inert; explicit version tags still work.
@@ -9,6 +9,7 @@ on:
     branches:
       - main
     paths:
+      - 'docs/releases/v1.22.7.md'
       - 'docs/releases/v1.22.6.md'
       - 'docs/releases/v1.22.5.md'
       - 'docs/releases/v1.22.4.md'
@@ -28,7 +29,7 @@ concurrency:
 
 jobs:
   release:
-    if: ${{ startsWith(github.ref, 'refs/tags/v') || (github.ref == 'refs/heads/main' && (contains(github.event.head_commit.message, '[publish-v1.21.18]') || contains(github.event.head_commit.message, '[publish-v1.21.19]') || contains(github.event.head_commit.message, '[publish-v1.22.0]') || contains(github.event.head_commit.message, '[publish-v1.22.6]') || contains(github.event.head_commit.message, '[publish-v1.22.5]') || contains(github.event.head_commit.message, '[publish-v1.22.4]') || contains(github.event.head_commit.message, '[publish-v1.22.3]') || contains(github.event.head_commit.message, '[publish-v1.22.2]') || contains(github.event.head_commit.message, '[publish-v1.22.1]'))) }}
+    if: ${{ startsWith(github.ref, 'refs/tags/v') || (github.ref == 'refs/heads/main' && (contains(github.event.head_commit.message, '[publish-v1.21.18]') || contains(github.event.head_commit.message, '[publish-v1.21.19]') || contains(github.event.head_commit.message, '[publish-v1.22.0]') || contains(github.event.head_commit.message, '[publish-v1.22.7]') || contains(github.event.head_commit.message, '[publish-v1.22.6]') || contains(github.event.head_commit.message, '[publish-v1.22.5]') || contains(github.event.head_commit.message, '[publish-v1.22.4]') || contains(github.event.head_commit.message, '[publish-v1.22.3]') || contains(github.event.head_commit.message, '[publish-v1.22.2]') || contains(github.event.head_commit.message, '[publish-v1.22.1]'))) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -47,6 +48,8 @@ jobs:
           set -euo pipefail
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             version="${GITHUB_REF_NAME#v}"
+          elif [[ "$COMMIT_MESSAGE" == *"[publish-v1.22.7]"* ]]; then
+            version="1.22.7"
           elif [[ "$COMMIT_MESSAGE" == *"[publish-v1.22.6]"* ]]; then
             version="1.22.6"
           elif [[ "$COMMIT_MESSAGE" == *"[publish-v1.22.5]"* ]]; then
@@ -101,7 +104,9 @@ jobs:
           dpkg-deb --contents "$package" | grep '/usr/bin/optiplex-now$'
           bash tests/smoke_installed_package.sh
           cp "$package" dist/OptiPlex-Now_amd64.deb
-          (cd dist && sha256sum "OptiPlex-Now_${version}_amd64.deb" OptiPlex-Now_amd64.deb > SHA256SUMS)
+          cp "$package" "dist/Bruiser_${version}_amd64.deb"
+          cp "$package" dist/Bruiser_amd64.deb
+          (cd dist && sha256sum "Bruiser_${version}_amd64.deb" Bruiser_amd64.deb OptiPlex-Now_amd64.deb > SHA256SUMS)
       - name: Publish new immutable versioned artifacts
         env:
           GH_TOKEN: ${{ github.token }}
@@ -124,11 +129,12 @@ jobs:
               -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA"
           fi
           gh release create "$tag" \
-            "dist/OptiPlex-Now_${version}_amd64.deb" \
+            "dist/Bruiser_${version}_amd64.deb" \
+            dist/Bruiser_amd64.deb \
             dist/OptiPlex-Now_amd64.deb \
             dist/SHA256SUMS \
             --target "$GITHUB_SHA" \
             --verify-tag \
-            --title "Bruiser / OptiPlex NOW ${tag} — Private Alpha"  \
+            --title "Bruiser ${tag} — Private Alpha"  \
             --notes-file "$notes" \
             --latest

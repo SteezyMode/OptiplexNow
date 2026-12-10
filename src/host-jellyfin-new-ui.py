@@ -27,7 +27,7 @@ class NewJellyfinSetup:
         self.busy = False
         self.eligible = False
         self.checked_values = None
-        self.window = Gtk.Window(title="OptiPlex NOW | New Jellyfin Host Pilot")
+        self.window = Gtk.Window(title="Bruiser | New Jellyfin Host Pilot")
         self.window.set_default_size(640, 485)
         self.window.connect("destroy", lambda *_: Gtk.main_quit())
         panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
@@ -65,9 +65,9 @@ class NewJellyfinSetup:
         self.status.set_line_wrap(True)
         panel.pack_start(self.status, False, False, 0)
         self.info = Gtk.Label(label=(
-            "This installs into a separate NOW Jellyfin pilot project. "
+            "This installs into a separate Bruiser Jellyfin pilot project. "
             "Requires Docker Engine 28+ because older versions have known "
-            "localhost port exposure risks. NOW requests port mappings only "
+            "localhost port exposure risks. Bruiser requests port mappings only "
             "to loopback and this host's Tailscale IPv4, but Docker routing "
             "and real LAN exposure still require physical verification. "
             "No Caddy configuration is changed. "
@@ -180,7 +180,7 @@ class NewJellyfinSetup:
             text="Install a new, separate Jellyfin container on this CLEAN host?")
         dialog.format_secondary_text(
             "This pulls the exact approved Jellyfin image and creates new "
-            "persistent private NOW Jellyfin state. The chosen media directory "
+            "persistent private Bruiser Jellyfin state. The chosen media directory "
             "is mounted READ ONLY. Only loopback and Tailscale mappings "
             "are requested; their actual values are checked after startup. "
             "Network isolation still requires a real-world test. "
@@ -206,7 +206,7 @@ class NewJellyfinSetup:
             self.status.set_text(
                 "JELLYFIN CONTAINER STARTED, NOT YET VERIFIED. Complete its "
                 "own first-run account setup, then test Videos from an "
-                "authorized NOW client before claiming success.")
+                "authorized Bruiser client before claiming success.")
         else:
             self.status.set_text(
                 "INSTALL OUTCOME UNKNOWN OR REFUSED. DO NOT RETRY. "

@@ -15,7 +15,7 @@ SETTINGS_HEADER = (ROOT / "src/ui_settings.h").read_text(encoding="utf-8")
 class SettingsNavigationTests(unittest.TestCase):
     def test_settings_reuses_main_stack_and_categories(self):
         section = SETTINGS.split("GtkWidget *now_settings_build(", 1)[1]
-        self.assertNotIn('gtk_dialog_new_with_buttons("OptiPlex Now | Settings"', section)
+        self.assertNotIn('gtk_dialog_new_with_buttons("Bruiser | Settings"', section)
         self.assertIn('gtk_stack_add_named(GTK_STACK(main_pages),settings_view,"settings")', section)
         self.assertIn('GtkWidget*stack=gtk_stack_new();', section)
         for category in ("gaming", "preferences", "connection"):

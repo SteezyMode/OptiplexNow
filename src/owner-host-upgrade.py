@@ -173,16 +173,16 @@ def gui():
         state, _, _ = inspect()
         if state["status"] == "not_configured":
             message("No existing owner host found",
-                    "This computer has no previously approved restricted NOW host keys. "
+                    "This computer has no previously approved restricted Bruiser host keys. "
                     "Use normal Host Setup; nothing was modified.")
             return
         if state["status"] == "up_to_date":
-            message("NOW host code already uses the installed package",
-                    "Future NOW .deb upgrades will update the same trusted owner host code. "
+            message("Bruiser host code already uses the installed package",
+                    "Future Bruiser .deb upgrades will update the same trusted owner host code. "
                     "No Steam, Jellyfin, VPN or SSH credentials were changed.")
             return
-        if not message("Use installed NOW host code?", 
-                       "This one-time change switches only the approved NOW restricted "
+        if not message("Use installed Bruiser host code?", 
+                       "This one-time change switches only the approved Bruiser restricted "
                        "SSH commands to the package-owned handler. Owner devices, keys, "
                        "Steam, Wolf, Jellyfin, VPN and files stay unchanged. An exact "
                        "SSH key backup will be saved first. Future .deb updates will "
@@ -190,7 +190,7 @@ def gui():
                        question=True):
             return
         result = activate()
-        message("NOW host package activated",
+        message("Bruiser host package activated",
                 "Updated %d previously approved restricted key entries. Backup: %s"
                 % (result["count"], result["backup"]))
     except (HostUpgradeError, OSError, UnicodeError) as exc:

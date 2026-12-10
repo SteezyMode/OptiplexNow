@@ -34,7 +34,7 @@ class EnrollmentWindow:
         self.pending_request = None
         self.review_source = None
         self.phone_approval_mode = False
-        self.window = Gtk.Window(title="NOW | Request Owner Access")
+        self.window = Gtk.Window(title="Bruiser | Request Owner Access")
         self.window.set_default_size(460, 550)
         self.window.connect("destroy", self.destroy)
         column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=13)
@@ -47,10 +47,10 @@ class EnrollmentWindow:
         heading.set_xalign(0)
         column.pack_start(heading, False, False, 0)
         info = Gtk.Label(
-            label="Authorize this device for NOW-managed Games commands and "
+            label="Authorize this device for Bruiser-managed Games commands and "
                   "protected Downloads. Wolf pairing separately permits access "
                   "to apps published by Wolf, including direct Steam when offered. "
-                  "NOW approval does not revoke or gate that direct streaming.")
+                  "Bruiser approval does not revoke or gate that direct streaming.")
         info.set_xalign(0)
         info.set_line_wrap(True)
         column.pack_start(info, False, False, 0)
@@ -154,7 +154,7 @@ class EnrollmentWindow:
             self.qr_box.hide()
             self.code.set_text("")
             self.status.set_text(
-                "ALREADY AUTHORIZED for NOW-managed host services. "
+                "ALREADY AUTHORIZED for Bruiser-managed host services. "
                 "The restricted device key was verified. No new QR is needed; "
                 "direct Wolf pairing is a separate permission.")
             return
@@ -300,7 +300,7 @@ class EnrollmentWindow:
                 "Request a device review or ask the owner to approve access.")
         else:
             self.status.set_text(
-                "NOW OWNER-SERVICE ACCESS VERIFIED. Managed Games commands "
+                "Bruiser OWNER-SERVICE ACCESS VERIFIED. Managed Games commands "
                 "and authorized Downloads may connect. Wolf-published apps "
                 "use separate Wolf pairing authorization.")
 

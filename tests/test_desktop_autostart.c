@@ -23,6 +23,7 @@ int main(void)
     char *path = g_build_filename(root, "autostart", "optiplex-now.desktop", NULL);
     char *data = NULL;
     g_assert_true(g_file_get_contents(path, &data, NULL, NULL));
+    g_assert_nonnull(strstr(data, "Name=Bruiser"));
     g_assert_nonnull(strstr(data, "Exec=/usr/bin/optiplex-now --start-in-tray"));
     g_free(data);
 

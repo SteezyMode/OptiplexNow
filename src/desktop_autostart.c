@@ -47,7 +47,8 @@ static gboolean recognized(const char *path, gboolean *enabled,
     gboolean disabled = g_key_file_get_boolean(key, "Desktop Entry",
                                                 "Hidden", NULL);
     ok = g_strcmp0(type, "Application") == 0 &&
-         g_strcmp0(name, "OptiPlex Now") == 0 &&
+         (g_strcmp0(name, "Bruiser") == 0 ||
+          g_strcmp0(name, "OptiPlex Now") == 0) &&
          (g_strcmp0(exec, NOW_START_COMMAND) == 0 ||
           g_strcmp0(exec, NOW_PLAIN_COMMAND) == 0);
     *enabled = ok && !disabled && g_strcmp0(exec, NOW_START_COMMAND) == 0;
@@ -95,7 +96,7 @@ gboolean now_desktop_autostart_set(gboolean enabled)
         const char *data =
             "[Desktop Entry]\n"
             "Type=Application\n"
-            "Name=OptiPlex Now\n"
+            "Name=Bruiser\n"
             "Comment=Start in the system tray at login\n"
             "Exec=" NOW_START_COMMAND "\n"
             "Icon=optiplex-now\n"

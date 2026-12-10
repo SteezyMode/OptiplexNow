@@ -31,7 +31,7 @@ for screen in 3440x1440 1024x768; do
         tail -30 "$logfile/stderr" >&2
         exit 1
       }
-      info="$(xwininfo -name "OptiPlex Now" 2>/dev/null || true)"
+      info="$(xwininfo -name "Bruiser" 2>/dev/null || true)"
       [[ -n "$info" ]] && break
       sleep .1
     done

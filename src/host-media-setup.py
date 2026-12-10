@@ -22,7 +22,7 @@ class VideosSetup:
     def __init__(self):
         self.busy = False
         self.can_approve = False
-        self.window = Gtk.Window(title="OptiPlex NOW | Videos Host Setup")
+        self.window = Gtk.Window(title="Bruiser | Videos Host Setup")
         self.window.set_default_size(550, 420)
         self.window.connect("destroy", self.on_destroy)
         panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
@@ -34,7 +34,7 @@ class VideosSetup:
         info = Gtk.Label(label=(
             "Find a Jellyfin instance on this host without changing it. "
             "You can approve a same-host address scheme, port and path for "
-            "other NOW clients. Your library, accounts, Docker and Caddy "
+            "other Bruiser clients. Your library, accounts, Docker and Caddy "
             "will not be changed. This does not install Jellyfin."))
         info.set_xalign(0)
         info.set_line_wrap(True)
@@ -198,7 +198,7 @@ class VideosSetup:
             text="Approve this existing Jellyfin route?")
         dialog.format_secondary_text(
             f"Publish {scheme} on port {port} at {base} to authorized "
-            "NOW clients of this SAME host. This saves only a private "
+            "Bruiser clients of this SAME host. This saves only a private "
             "owner route file, does not test external reachability, "
             "and does not change Jellyfin or Caddy.")
         dialog.add_button("CANCEL", Gtk.ResponseType.CANCEL)

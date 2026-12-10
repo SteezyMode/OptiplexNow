@@ -1,6 +1,6 @@
-# Bruiser (currently packaged as OptiPlex NOW)
+# Bruiser
 
-*Bruiser is the chosen working product name. Repository, Debian package and binary retain the legacy OptiPlex NOW names until a coordinated, compatibility-safe rebrand. Not affiliated with Dell.*
+*Bruiser is the application name. Legacy internal package and executable identifiers are retained for upgrade compatibility. Not affiliated with Dell.*
 
 **Play games, watch Jellyfin, manage VPN-isolated downloads, and play music from your own Linux server.** One desktop client; the server and its content remain yours.
 
@@ -8,7 +8,7 @@
 
 ## Download Bruiser — Active Private Alpha
 
-**[Download current Private Alpha (.deb)](https://github.com/SteezyMode/OptiplexNow/releases/latest/download/OptiPlex-Now_amd64.deb)**
+**[Download current Private Alpha (.deb)](https://github.com/SteezyMode/OptiplexNow/releases/latest/download/Bruiser_amd64.deb)**
 
 For 64-bit Linux Mint, Ubuntu and Pop!_OS. Download the file, double-click it, and install with your normal package installer. No compiling or GitHub Actions required.
 

@@ -25,9 +25,9 @@ class CombinedGamesUITests(unittest.TestCase):
         self.assertIn('if(!stop && !status_only)on_owner_enrollment(NULL,NULL);', SOURCE)
         self.assertIn('src/ui_games.c', MAKE)
         launch = SOURCE.split('static void launch_steam(void){', 1)[1].split('static void on_play_steam', 1)[0]
-        self.assertIn('int profile=steam_client_profile();', launch)
-        self.assertIn('if(profile)launch_direct_steam(profile);', launch)
-        self.assertIn('else managed_games_begin(FALSE,FALSE);', launch)
+        self.assertIn('g_task_run_in_thread(task,direct_steam_check);', launch)
+        self.assertNotIn('managed_games_begin(', launch)
+        self.assertNotIn('steam_client_profile()', launch)
         self.assertNotIn('launch_wolf_app("Steam")', launch)
         self.assertIn('now_games_request_async(helper,action,managed_games.host,', SOURCE)
         self.assertIn('managed_games_open_wolf_ui()', SOURCE)
@@ -44,29 +44,32 @@ class CombinedGamesUITests(unittest.TestCase):
         self.assertIn('strcmp(action,"reconcile")==0?', SOURCE)
         self.assertNotIn('launch_wolf_app("Steam")', SOURCE)
 
-    def test_direct_steam_is_local_explicit_and_does_not_change_managed_default(self):
-        profile = SOURCE.split('static int steam_client_profile(void){', 1)[1].split('static void on_steam_client_profile', 1)[0]
-        self.assertIn('int profile=0;', profile)
-        self.assertIn('host && !strcmp(host,cfg[0])', profile)
-        self.assertIn('"steam-client.ini"', SOURCE)
-        direct = SOURCE.split('static void launch_direct_steam(int profile){', 1)[1].split('static void launch_steam', 1)[0]
-        self.assertIn('direct_steam_process || managed_games.running', direct)
+    def test_direct_steam_detects_paired_client_without_launch_profiles(self):
+        launch = SOURCE.split('static void launch_steam(void){', 1)[1].split('static void on_play_steam', 1)[0]
+        self.assertIn('direct_steam_checking || direct_steam_process', launch)
+        self.assertIn('g_find_program_in_path("moonlight")', launch)
+        self.assertIn('find_appimage()', launch)
+        self.assertIn('direct_steam_add(launch,flatpak,TRUE)', launch)
+        self.assertIn('direct_steam_add(launch,snap,FALSE)', launch)
+        self.assertNotIn('STEAM LAUNCH PROFILE', SOURCE)
+        probe = SOURCE.split('static void direct_steam_check(', 1)[1].split('static void direct_steam_exited', 1)[0]
+        self.assertIn('argv[n++]="list"', probe)
+        self.assertIn('now_run(argv,output,sizeof output,12)==0', probe)
+        self.assertIn('strstr(output,"Steam")', probe)
+        direct = SOURCE.split('static void direct_steam_ready(', 1)[1].split('static void launch_steam', 1)[0]
+        self.assertIn('strcmp(launch->host,cfg[0])', direct)
         self.assertIn('g_subprocess_wait_check_async', direct)
+        self.assertIn('argv[n++]="Steam"', direct)
         self.assertNotIn('"Wolf UI"', direct)
         self.assertNotIn('"pair"', direct)
         self.assertNotIn('managed_games_begin(', direct)
-        self.assertIn('profile==1?installed:profile==2?appimage:', direct)
-        self.assertIn('profile==3?flatpak:projector', direct)
-        self.assertIn('profile==4 && access(projector[0],X_OK)!=0', direct)
-        self.assertIn('if(profile==4){', direct)
+        self.assertIn('if(launch->projector){', direct)
         self.assertIn('"QT_QPA_PLATFORM","xcb"', direct)
         self.assertIn('"SDL_VIDEODRIVER","x11"', direct)
-        self.assertIn('"/snap/bin/moonlight","stream",cfg[0],"Steam"', direct)
-        for flag in ('--resolution', '--fps', '--bitrate', '--video-codec',
-                     '--video-decoder', '--display-mode', '--no-performance-overlay',
-                     '--no-vsync', '--no-frame-pacing'):
-            self.assertNotIn(flag, direct)
-        self.assertIn('G_CALLBACK(on_steam_client_profile),d', SOURCE)
+        for flag in ('"--resolution","1280x960"', '"--fps","60"', '"--bitrate","31000"',
+                     '"--video-codec","H.264"', '"--video-decoder","hardware"',
+                     '"--display-mode","borderless"'):
+            self.assertIn(flag, direct)
 
     def test_restricted_transport_compiled_and_tested(self):
         self.assertIn('src/games_flow.c', MAKE)

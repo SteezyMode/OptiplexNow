@@ -56,6 +56,7 @@ int main(int argc, char **argv)
 
     const NowSettingsCallbacks actions = {
         .on_system_info = G_CALLBACK(record_action),
+        .on_vpn_settings = G_CALLBACK(record_action),
         .on_gpu_power = G_CALLBACK(record_action),
         .on_wizard = G_CALLBACK(record_action),
         .on_server_readiness = G_CALLBACK(record_action),
@@ -202,6 +203,11 @@ int main(int argc, char **argv)
     g_assert_cmpstr(gtk_stack_get_visible_child_name(GTK_STACK(pages)),
                     ==, "home");
 
+    GtkWidget *vpn = button_named(root, "VPN SETTINGS");
+    g_assert_nonnull(vpn);
+    gtk_button_clicked(GTK_BUTTON(vpn));
+    g_assert_cmpuint(action_calls, ==, 1);
+    action_calls = 0;
     GtkWidget *save = button_named(root, "SAVE SETTINGS");
     GtkWidget *cancel = button_named(root, "CANCEL");
     g_assert_nonnull(save);

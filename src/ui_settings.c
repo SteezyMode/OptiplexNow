@@ -232,6 +232,9 @@ GtkWidget *now_settings_build(GtkWidget *main_pages, GtkWidget *parent,
  GtkWidget*actions=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,7);
  GtkWidget*t=button("TAILSCALE","setupaction");g_signal_connect_data(t,"clicked",callbacks->on_tail,NULL,NULL,0);add(actions,t,1);
  add(col,actions,0);
+ GtkWidget*vpn_settings=button("VPN SETTINGS","setupaction");
+ g_signal_connect(vpn_settings,"clicked",callbacks->on_vpn_settings,NULL);
+ add(col,vpn_settings,0);
  /* Ordinary SSH access stays available to owners under Advanced Settings,
   * never in the normal client enrollment wizard. */
  PairContext *server_context=&form->server_context,*relay_context=&form->relay_context;

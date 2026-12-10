@@ -113,6 +113,8 @@ const char *now_ui_theme_css(void)
 "#title {font-family:'Inter',sans-serif;font-size:28px;font-weight:900;letter-spacing:-1.1px;color:#ece8e0;}"
 "#state {color:#bcb8af;background:#202523;border:1px solid #515b56;padding:7px 10px;font-size:10px;font-weight:800;letter-spacing:.7px;}"
 "#state.online {color:#e8c28f;border-color:#c47d65;} #state.offline {color:#e7aca7;border-color:#986967;} #state.pair {color:#e8ce90;border-color:#9b8354;}"
+"button#vpn-shortcut {background:transparent;background-image:none;box-shadow:none;border:1px solid transparent;border-radius:0;padding:0;min-width:0;min-height:0;}"
+"button#vpn-shortcut:hover,button#vpn-shortcut:focus {background:transparent;border-color:#c47d65;box-shadow:none;}"
 "#state.vpn-ok {color:#b3e4cd;border-color:#497a61;} #state.vpn-warn {color:#e8ce90;border-color:#9b8354;}"
 "#detail {font-size:10px;color:#aaa79e;}"
 "#rule {background:#75534b;min-height:1px;}"

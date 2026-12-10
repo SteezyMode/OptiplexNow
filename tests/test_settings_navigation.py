@@ -66,6 +66,19 @@ class SettingsNavigationTests(unittest.TestCase):
         self.assertIn('StrictHostKeyChecking=yes', SOURCE)
         self.assertIn('gtk_expander_new("BACKUP & MAINTENANCE")', SETTINGS)
 
+    def test_vpn_panel_uses_existing_health_probe_and_browser(self):
+        self.assertIn('g_signal_connect(vpn_button,"clicked",G_CALLBACK(on_vpn_settings),NULL)', SOURCE)
+        self.assertIn('callbacks->on_vpn_settings', SETTINGS)
+        self.assertIn('button("VPN SETTINGS","setupaction")', SETTINGS)
+        section = SOURCE.split("static void vpn_account_open(", 1)[1].split("static void on_settings(void*w,void*p){", 1)[0]
+        self.assertIn('https://airvpn.org/client/', section)
+        self.assertIn('https://airvpn.org/buy/', section)
+        self.assertIn('begin_job(0)', section)
+        self.assertIn('browser_open((const char*)url)', section)
+        self.assertNotIn('docker restart', section)
+        self.assertNotIn('sudo', section)
+        self.assertIn('not an independent VPN egress or kill-switch test', section)
+
     def test_settings_save_cancel_and_pair_callbacks_have_valid_lifetimes(self):
         self.assertIn('PairContext server_context, relay_context;', SETTINGS_HEADER)
         self.assertIn('PresetExportContext export_context;', SETTINGS_HEADER)

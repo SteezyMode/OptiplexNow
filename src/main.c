@@ -99,6 +99,7 @@ static GtkWidget *win,*indicator,*status_detail,*footer,*grid,*power_grid,*tails
 static GtkWidget *model_heading=NULL;
 static GtkWidget *metric_cpu,*metric_gpu,*metric_ram,*metric_vram,*metric_network,*metric_vpn,*metric_wolf,*metric_wolf_sessions,*metric_free,*drive_combo;
 static GtkWidget *spec_values[8]={0},*spec_status=NULL;
+static GtkWidget *vpn_details=NULL;
 static int specs_inflight=0, wolf_inflight=0;
 static GtkWidget *wizard_wolf_label=NULL;
 static GtkWidget *active_setup_wizard=NULL;
@@ -688,6 +689,8 @@ static gboolean finish_on_main(void *arg) {
     gtk_style_context_add_class(cs,r->tail?"good":"bad");}
    if(metric_vpn){
     const char *vpn_state=r->success==1?r->vpn_state:"";
+    if(vpn_details)gtk_label_set_text(GTK_LABEL(vpn_details),
+       *vpn_state?vpn_state:"No verified container status. Check server access.");
     const gboolean vpn_ok=strstr(vpn_state,"VPN  HEALTHY")!=NULL;
     const gboolean vpn_bad=strstr(vpn_state,"VPN  UNHEALTHY")!=NULL;
     const gboolean vpn_check=strstr(vpn_state,"VPN  CHECKING")!=NULL;
@@ -2727,6 +2730,44 @@ static void on_gpu_power_settings(GtkWidget *widget, gpointer data){
   g_signal_connect(target,"clicked",callback,NULL);
   return target;
  }
+ /* Browser account management and the existing read-only health probe.
+  * No Docker restart, firewall modification, secret retrieval or payment handling. */
+ static void vpn_account_open(GtkWidget *unused,gpointer url){
+  (void)unused;browser_open((const char*)url);
+ }
+ static void vpn_recheck(GtkWidget *unused,gpointer data){
+  (void)unused;(void)data;
+  if(vpn_details)gtk_label_set_text(GTK_LABEL(vpn_details),"Checking server connection...");
+  begin_job(0);
+ }
+ static void on_vpn_settings(GtkWidget *unused,gpointer data){
+  (void)unused;(void)data;
+  if(vpn_details)return;
+  GtkWidget *dialog=gtk_dialog_new_with_buttons("Bruiser | VPN",GTK_WINDOW(win),
+     GTK_DIALOG_MODAL|GTK_DIALOG_DESTROY_WITH_PARENT,"CLOSE",GTK_RESPONSE_CLOSE,NULL);
+  gtk_window_set_default_size(GTK_WINDOW(dialog),400,-1);
+  GtkWidget *content=gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+  GtkWidget *panel=gtk_box_new(GTK_ORIENTATION_VERTICAL,9);
+  gtk_container_set_border_width(GTK_CONTAINER(panel),16);add(content,panel,0);
+  add(panel,label("AIRVPN / GLUETUN","modalheading"),0);
+  vpn_details=label("Checking server connection...","helper");
+  gtk_label_set_line_wrap(GTK_LABEL(vpn_details),TRUE);
+  add(panel,vpn_details,0);
+  GtkWidget *warning=label("Container health is not an independent VPN egress or kill-switch test. Subscription and payment management opens AirVPN in your browser.","helper");
+  gtk_label_set_line_wrap(GTK_LABEL(warning),TRUE);
+  gtk_label_set_max_width_chars(GTK_LABEL(warning),46);add(panel,warning,0);
+  GtkWidget *account=button("MANAGE AIRVPN ACCOUNT  ↗","setupaction");
+  g_signal_connect(account,"clicked",G_CALLBACK(vpn_account_open),(gpointer)"https://airvpn.org/client/");add(panel,account,0);
+  GtkWidget *renew=button("RENEW SUBSCRIPTION  ↗","setupaction");
+  g_signal_connect(renew,"clicked",G_CALLBACK(vpn_account_open),(gpointer)"https://airvpn.org/buy/");add(panel,renew,0);
+  GtkWidget *check=button("RECHECK VPN CONNECTION","setupaction");
+  g_signal_connect(check,"clicked",G_CALLBACK(vpn_recheck),NULL);add(panel,check,0);
+  gtk_widget_show_all(dialog);
+  vpn_recheck(NULL,NULL);
+  gtk_dialog_run(GTK_DIALOG(dialog));
+  vpn_details=NULL;
+  gtk_widget_destroy(dialog);
+ }
  static void on_settings(void*w,void*p){
  (void)w;(void)p;
  if(!main_pages)return;
@@ -2737,6 +2778,7 @@ static void on_gpu_power_settings(GtkWidget *widget, gpointer data){
  }
  const NowSettingsCallbacks actions={
   .on_system_info=G_CALLBACK(on_system_info),
+  .on_vpn_settings=G_CALLBACK(on_vpn_settings),
   .on_gpu_power=G_CALLBACK(on_gpu_power_settings),
   .on_wizard=G_CALLBACK(on_wizard),
   .on_server_readiness=G_CALLBACK(on_server_readiness),
@@ -3524,10 +3566,15 @@ int main(int argc,char**argv) {
  GtkWidget*tools=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);add(right,tools,0);
  indicator=label("● CHECKING","state");add(tools,indicator,0);
  metric_vpn=label("VPN: UNKNOWN","state");
- gtk_widget_set_tooltip_text(metric_vpn,
-   "Gluetun container status from server diagnostics. Not a verified "
-   "VPN egress or kill-switch test.");
- add(tools,metric_vpn,0);
+ GtkWidget *vpn_button=gtk_button_new();
+ gtk_widget_set_name(vpn_button,"vpn-shortcut");
+ gtk_container_add(GTK_CONTAINER(vpn_button),metric_vpn);
+ gtk_widget_set_tooltip_text(vpn_button,"Open VPN settings and connection status");
+ gtk_widget_add_events(vpn_button,GDK_ENTER_NOTIFY_MASK|GDK_LEAVE_NOTIFY_MASK);
+ g_signal_connect(vpn_button,"enter-notify-event",G_CALLBACK(dashboard_metric_cursor),NULL);
+ g_signal_connect(vpn_button,"leave-notify-event",G_CALLBACK(dashboard_metric_cursor),NULL);
+ g_signal_connect(vpn_button,"clicked",G_CALLBACK(on_vpn_settings),NULL);
+ add(tools,vpn_button,0);
  /* Page links live in the fixed navigation bar, not duplicated here. */
  status_detail=label("","detail");add(right,status_detail,0);
  GtkWidget*rule=gtk_separator_new(GTK_ORIENTATION_HORIZONTAL);gtk_widget_set_name(rule,"rule");gtk_widget_set_size_request(rule,-1,1);add(body,rule,0);

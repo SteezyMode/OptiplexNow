@@ -93,6 +93,7 @@ typedef struct {
  guint deadline;
  char *operation;
  char *heading;
+ char *server_url;
  gboolean append_albums, append_songs;
  int offset;
  char *input;                /* securely wiped on completion */
@@ -1918,6 +1919,7 @@ static void query_free(MusicQuery *job){
  wipe_free(job->input);
  g_free(job->operation);
  g_free(job->heading);
+ g_free(job->server_url);
  g_free(job);
 }
 
@@ -1966,7 +1968,8 @@ static void query_complete(GObject *unused,GAsyncResult *result,gpointer data){
    if(view->hero_row)gtk_widget_hide(view->hero_row);
    gboolean auth_failed=ok && g_subprocess_get_if_exited(job->process) &&
       g_subprocess_get_exit_status(job->process)==3;
-   repair_discover=auth_failed && !g_strcmp0(job->operation,"discover") &&
+   repair_discover=auth_failed && !g_strcmp0(job->server_url,cfg[6]) &&
+     !g_strcmp0(job->operation,"discover") &&
      !view->auto_enroll_attempted && !view->auto_enroll_busy;
    if(auth_failed)gtk_revealer_set_reveal_child(GTK_REVEALER(view->connect_panel),TRUE);
    status_set(view,!g_strcmp0(job->operation,"catalog_tracks")
@@ -2188,6 +2191,7 @@ static void query_start(MusicView *view,const char *operation,
  job->root=g_object_ref(view->root);
  job->cancel=g_cancellable_new();
  job->operation=g_strdup(operation);
+ job->server_url=g_strdup(server_url);
  job->heading=g_strdup(heading?heading:"Music");
  job->append_albums=append_albums;
  job->append_songs=append_songs;

@@ -30,3 +30,8 @@ This is **personal household software** for the owner and partner, for a sustain
 5. Record **source implemented vs CI passed vs shipped .deb vs physically verified** separately. Never call alpha setup complete because a test helper or partial code exists. All future edits must preserve currently working v1.22.3 behavior and provide rollback by immutable versioned release.
 
 No cloud vendor portal, owner-email service, public endpoint, generic RBAC, OAuth, subscription model, local-folder migration or Taildrive/SFTP replacement is required for this household milestone.
+
+
+## December 10 — independent Music authorization candidate
+
+On branch fix/household-music-auth-20261210: local OS owner and optional `--enable-owner-music` on the existing Tailscale-only owner broker issue device-scoped Music capabilities without a Wolf pairing or a new phone approval. The broker must be explicitly enabled once by the host owner and the existing linked Music account must be present. Remote requests use the server's pinned numeric owner and actual Tailscale node identity; the requested service URL must match the linked server. Legacy approvals and playback keys are not migrated. On missing/rejected Discover credentials, renew only the companion session, not playback. Do not reissue on transient network errors. Existing Games/Downloads permissions and fresh Wolf pairing remain separate acceptance gates. Verify actual OptiPlex and Mac mini playback/Discover/Requests, guest denial and fresh unpaired owner client before promotion. No live host changes from this source branch.

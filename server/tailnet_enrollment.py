@@ -36,6 +36,7 @@ PAIR_PENDING_ROUTE = "/v1/owner/wolf-pair/pending"
 PAIR_APPROVE_ROUTE = "/v1/owner/wolf-pair/approve"
 PAIR_PREPARE_ROUTE = "/v1/owner/wolf-pair/prepare"
 PROOF_ROUTE = "/v1/owner/enrollment/certificate-proof"
+MUSIC_ROUTE = "/v1/owner/music/access"
 MAX_BODY = 1024
 MAX_PROOF_BODY = 11000
 MAX_RESPONSE = 512
@@ -48,7 +49,8 @@ def make_handler(owner_user_id, state_dir, *, verify=verify_owner_peer,
                  pair_api=host_wolf_pair_api, commit=approve_request,
                  witness=None, require_fresh_pairing=False, fresh_window=None,
                  pending=pending_requests, wolf_config=None,
-                 approver_node_id=None):
+                 approver_node_id=None, owner_music_enabled=False,
+                 music_issue=None):
     witness = witness if witness is not None else PairingWitness()
     fresh_window = fresh_window if fresh_window is not None else FreshPairWindow()
 
@@ -63,7 +65,8 @@ def make_handler(owner_user_id, state_dir, *, verify=verify_owner_peer,
 
         def _send(self, status, data):
             body = json.dumps(data, separators=(",", ":")).encode("ascii")
-            if len(body) > MAX_RESPONSE:
+            limit = 8192 if self.path == MUSIC_ROUTE else MAX_RESPONSE
+            if len(body) > limit:
                 body = b'{"success":false,"status":"unavailable"}'
                 status = 500
             self.send_response(status)
@@ -124,7 +127,7 @@ def make_handler(owner_user_id, state_dir, *, verify=verify_owner_peer,
         def do_POST(self):
             if self.path not in (ROUTE, APPROVE_ROUTE, PAIR_APPROVE_ROUTE,
                                   PAIR_PREPARE_ROUTE, PAIRED_CANDIDATE_ROUTE,
-                                  PROOF_ROUTE):
+                                  PROOF_ROUTE, MUSIC_ROUTE):
                 self._send(404, {"success": False, "status": "not_found"})
                 return
             identity = self._verified_owner()
@@ -145,9 +148,21 @@ def make_handler(owner_user_id, state_dir, *, verify=verify_owner_peer,
                     or (self.path == PAIRED_CANDIDATE_ROUTE and not owner_pair_enabled)):
                 self._send(403, {"success": False, "status": "disabled"})
                 return
+            if self.path == MUSIC_ROUTE and (not owner_music_enabled or identity[0]!=owner_user_id):
+                self._send(403, {"success": False, "status": "disabled"})
+                return
             try:
                 obj = self._read_json(
                     MAX_PROOF_BODY if self.path == PROOF_ROUTE else MAX_BODY)
+                if self.path == MUSIC_ROUTE:
+                    from music_household import issue
+                    from music_device_provision import ProvisionError
+                    try:
+                        result = (music_issue or issue)(state_dir, identity, obj)
+                    except ProvisionError:
+                        raise PolicyError("Music provider unavailable") from None
+                    self._send(200, result)
+                    return
                 if self.path == PROOF_ROUTE:
                     if not remote_approve_enabled or wolf_config is None:
                         raise PolicyError("Certificate binding is not enabled")
@@ -374,6 +389,8 @@ def main(argv=None):
                         help="EXPERIMENTAL: allow only pinned owner to pair own Tailscale node to Wolf")
     parser.add_argument("--require-fresh-wolf-pairing", action="store_true",
                         help="EXPERIMENTAL: only approve new pairing requests after owner-prepared baseline")
+    parser.add_argument("--enable-owner-music", action="store_true",
+                        help="Allow only the pinned owner account to provision and renew Music on its nodes")
     args = parser.parse_args(argv)
     try:
         if args.require_fresh_wolf_pairing and not args.enable_owner_wolf_pairing:
@@ -385,6 +402,8 @@ def main(argv=None):
         owner_id = pinned_owner_id(args.owner_id_file)
         host_ip = own_tailnet_ipv4()
         config = _read_private_config()
+        if args.enable_owner_music and (config["enabled"] is not True or config["legacy_links_reviewed"] is not True):
+            raise PolicyError("Music requires a reviewed owner host")
         if args.wolf_config:
             if not args.enable_remote_approval:
                 raise PolicyError("Certificate proof needs explicit remote owner approval")
@@ -400,7 +419,8 @@ def main(argv=None):
                 owner_pair_enabled=args.enable_owner_wolf_pairing,
                 require_fresh_pairing=args.require_fresh_wolf_pairing,
                 wolf_config=args.wolf_config,
-                approver_node_id=approver_node)) as server:
+                approver_node_id=approver_node,
+                owner_music_enabled=args.enable_owner_music)) as server:
             server.timeout = 3
             print("Owner staging enabled on the host's Tailscale address only.")
             server.serve_forever(poll_interval=0.2)

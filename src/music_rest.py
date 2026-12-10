@@ -59,6 +59,10 @@ class MusicRESTError(Exception):
     """Human-readable error with no token, URL or server-controlled message."""
 
 
+class MusicAuthorizationError(MusicRESTError):
+    """Missing or rejected bearer only; never used for network failures."""
+
+
 def canonical_url(base_url: str) -> str:
     try:
         validated=endpoint_for(base_url,"ping")
@@ -95,7 +99,7 @@ def get_session(base_url: str, provider=None) -> str:
     except Exception as exc:
         raise MusicRESTError("Music device keyring is locked or unavailable.") from exc
     if not token:
-        raise MusicRESTError("Music requests need owner-approved device access.")
+        raise MusicAuthorizationError("Music requests need owner-approved device access.")
     return _valid_token(token)
 
 
@@ -184,7 +188,7 @@ def request(base_url: str, action: str, *,
         raise MusicRESTError("Music server redirected the request.") from None
     except HTTPError as exc:
         if exc.code in (401,403):
-            raise MusicRESTError("Music device access has expired or was revoked.") from None
+            raise MusicAuthorizationError("Music device access has expired or was revoked.") from None
         if exc.code==409 and action in ("request","request_track"):
             raise MusicRESTError("This music has already been requested.") from None
         raise MusicRESTError("Music service could not complete this action.") from None

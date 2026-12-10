@@ -63,6 +63,36 @@ int main(void)
     REQUIRE(cfg[16][0] == '\0');
     REQUIRE(strcmp(cfg[FEATURED_MASK_SETTING], "255") == 0);
 
+    /* Fresh Tailnet selection fills Music without manual URL entry. */
+    snprintf(cfg[0],CONFIG_VALUE_SIZE,"100.121.156.34");
+    cfg[6][0]='\0';
+    REQUIRE(now_config_save_to(path)==1);
+    REQUIRE(now_config_load_from(path)==1);
+    REQUIRE(strcmp(cfg[6],"http://100.121.156.34:8688")==0);
+
+    /* Exact broken legacy URL is repaired even in an older saved file. */
+    legacy=fopen(path,"w");
+    REQUIRE(legacy!=NULL);
+    REQUIRE(fputs("host=100.85.2.8\nuser=owner\nmusic=http://168.192.40.12:8688\n",legacy)>=0);
+    REQUIRE(fclose(legacy)==0);
+    REQUIRE(now_config_load_from(path)==1);
+    REQUIRE(strcmp(cfg[6],"http://100.85.2.8:8688")==0);
+
+    /* A deliberate custom Music endpoint remains untouched. */
+    snprintf(cfg[6],CONFIG_VALUE_SIZE,"https://music.example");
+    REQUIRE(now_config_save_to(path)==1);
+    REQUIRE(now_config_load_from(path)==1);
+    REQUIRE(strcmp(cfg[6],"https://music.example")==0);
+
+    /* No inferred HTTP endpoint for non-Tailnet or reserved addresses. */
+    snprintf(cfg[0],CONFIG_VALUE_SIZE,"100.100.100.100");
+    cfg[6][0]='\0';
+    REQUIRE(now_config_save_to(path)==1);
+    REQUIRE(cfg[6][0]=='\0');
+    snprintf(cfg[0],CONFIG_VALUE_SIZE,"168.192.40.12");
+    REQUIRE(now_config_save_to(path)==1);
+    REQUIRE(cfg[6][0]=='\0');
+
     passed = 1;
 cleanup:
     unlink(path);

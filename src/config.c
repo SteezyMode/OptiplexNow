@@ -2,6 +2,7 @@
 #include "config.h"
 
 #include <errno.h>
+#include <arpa/inet.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -31,6 +32,24 @@ int first_run = 0;
 static void copy_value(char dest[CONFIG_VALUE_SIZE], const char *value)
 {
     snprintf(dest, CONFIG_VALUE_SIZE, "%s", value ? value : "");
+}
+
+/* Music defaults to the selected server, not a machine-specific LAN IP.
+ * Repair only the known broken legacy URL; preserve all other overrides.
+ * Do not guess a plain-HTTP endpoint for arbitrary DNS/public hosts. */
+static void music_default(void)
+{
+    struct in_addr ip;
+    if (cfg[6][0] && strcmp(cfg[6],"http://168.192.40.12:8688") &&
+        strcmp(cfg[6],"http://168.192.40.12:8688/"))
+        return;
+    if (inet_pton(AF_INET,cfg[0],&ip)!=1)
+        return;
+    unsigned long address=ntohl(ip.s_addr);
+    if ((address & 0xffc00000UL)!=0x64400000UL ||
+        address==0x64646464UL)
+        return;
+    snprintf(cfg[6],CONFIG_VALUE_SIZE,"http://%s:8688",cfg[0]);
 }
 
 static int config_location(char path[PATH_MAX])
@@ -116,6 +135,7 @@ int now_config_load_from(const char *path)
         snprintf(cfg[FEATURED_MASK_SETTING], CONFIG_VALUE_SIZE, "%u",
                  EXISTING_INSTALL_FEATURED_MASK);
     }
+    if (ok) music_default();
     return ok ? 1 : -1;
 }
 
@@ -132,6 +152,7 @@ int now_config_save_to(const char *path)
         }
     }
 
+    music_default();
     char temporary[PATH_MAX];
     if (snprintf(temporary, sizeof temporary, "%s.tmp.XXXXXX", path) >=
         (int)sizeof temporary) {

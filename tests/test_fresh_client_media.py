@@ -17,7 +17,11 @@ WIZARD_VIEW = (ROOT / "src" / "ui_wizard.c").read_text(encoding="utf-8")
 
 class FreshClientMediaTests(unittest.TestCase):
     def test_new_install_does_not_embed_reference_service_domains(self):
-        self.assertNotIn("monumentrisk.com", SOURCE)
+        # One explicit household Assistant shortcut is intentional. Other
+        # services must still discover their own host or use configured URLs.
+        shortcut = 'browser_open("https://ai.monumentrisk.com");'
+        self.assertEqual(SOURCE.count(shortcut), 1)
+        self.assertNotIn("monumentrisk.com", SOURCE.replace(shortcut, ""))
         self.assertNotIn("monumentrisk.com", CONFIG)
         self.assertIn("now_config_load();", SOURCE)
         self.assertIn('extern int first_run;', (ROOT / "src" / "config.h").read_text())

@@ -11,6 +11,7 @@ static int window_width = 640;
 static int window_height = 500;
 static const char *start_page = "dashboard";
 static gboolean gpu_power_enabled = FALSE;
+static gboolean assistant_tray_enabled = TRUE;
 
 static gboolean allowed_page(const char *page) {
  /* Beta: defer Downloads as a first page. Old saved downloads preference
@@ -23,7 +24,7 @@ static char *state_path(void) {
 }
 
 void now_ui_state_load(void) {
- window_width=640;window_height=500;start_page="dashboard";gpu_power_enabled=FALSE;
+ window_width=640;window_height=500;start_page="dashboard";gpu_power_enabled=FALSE;assistant_tray_enabled=TRUE;
  char *path=state_path();
  GKeyFile *key=g_key_file_new();
  if(g_key_file_load_from_file(key,path,G_KEY_FILE_NONE,NULL)) {
@@ -40,6 +41,7 @@ void now_ui_state_load(void) {
   }
   g_free(page);
   gpu_power_enabled=g_key_file_get_boolean(key,"gpu_power","enabled",NULL);
+  if(g_key_file_has_key(key,"assistant","tray",NULL))assistant_tray_enabled=g_key_file_get_boolean(key,"assistant","tray",NULL);
  }
  g_key_file_unref(key);
  g_free(path);
@@ -63,6 +65,8 @@ void now_ui_state_set_start_page(const char *page) {
  if(!strcmp(page,"games"))start_page="games";
  else start_page="dashboard";
 }
+gboolean now_ui_state_assistant_tray_enabled(void){return assistant_tray_enabled;}
+void now_ui_state_set_assistant_tray_enabled(gboolean enabled){assistant_tray_enabled=!!enabled;}
 gboolean now_ui_state_save(void) {
  char *path=state_path();
  char *dir=g_path_get_dirname(path);
@@ -74,6 +78,7 @@ gboolean now_ui_state_save(void) {
  g_key_file_set_integer(key,"window","height",window_height);
  g_key_file_set_string(key,"window","start_page",start_page);
  g_key_file_set_boolean(key,"gpu_power","enabled",gpu_power_enabled);
+ g_key_file_set_boolean(key,"assistant","tray",assistant_tray_enabled);
  gsize length=0;
  char *data=g_key_file_to_data(key,&length,NULL);
  GError *err=NULL;

@@ -128,6 +128,7 @@ void now_settings_collect(const NowSettingsForm *form, NowSettingsDraft *draft)
         GTK_TOGGLE_BUTTON(form->login_tray_toggle));
     draft->gpu_power_enabled = gtk_toggle_button_get_active(
         GTK_TOGGLE_BUTTON(form->gpu_power_toggle));
+    draft->assistant_tray_enabled = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(form->assistant_tray_toggle));
 }
 
 /* Enable the detailed control only after the user explicitly opts in. */
@@ -342,17 +343,25 @@ GtkWidget *now_settings_build(GtkWidget *main_pages, GtkWidget *parent,
    gtk_list_box_insert(GTK_LIST_BOX(order_list),row,-1);
  }
  add(col,order_list,0);
+ form->assistant_tray_toggle=gtk_check_button_new_with_label("SHOW ASSISTANT IN TRAY");
+ gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(form->assistant_tray_toggle),now_ui_state_assistant_tray_enabled());
+ add(col,form->assistant_tray_toggle,0);
  col=connection;
- add(col,label("UPDATES & MAINTENANCE","modalheading"),0);
+ GtkWidget*maintenance=gtk_expander_new("BACKUP & MAINTENANCE");
+ GtkWidget*maintenance_box=gtk_box_new(GTK_ORIENTATION_VERTICAL,10);
+ gtk_container_set_border_width(GTK_CONTAINER(maintenance_box),10);
+ gtk_container_add(GTK_CONTAINER(maintenance),maintenance_box);
+ add(col,advanced,0);
+ add(col,maintenance,0);
+ col=maintenance_box;
  GtkWidget*webmaint=button("WEB GAMING MAINTENANCE","setupaction");
  g_signal_connect_data(webmaint,"clicked",callbacks->on_web_gaming_maintenance,NULL,NULL,0);add(col,webmaint,0);
- add(col,advanced,0);
  PresetExportContext *export_context=&form->export_context;
  export_context->parent=d;export_context->disk=diskentry;
  for(int i=0;i<8;i++)export_context->fields[i]=fields[i];
- GtkWidget*export_btn=button("EXPORT MY OPTIPLEX","setupaction");
+ GtkWidget*export_btn=button("EXPORT CONNECTION PRESET","setupaction");
  g_signal_connect_data(export_btn,"clicked",callbacks->on_export_preset,export_context,NULL,0);add(col,export_btn,0);
-  GtkWidget*full_export=button("EXPORT FULL BACKUP","setupaction");
+  GtkWidget*full_export=button("EXPORT ENCRYPTED BACKUP","setupaction");
  g_signal_connect_data(full_export,"clicked",callbacks->on_export_full_backup,d,NULL,0);add(col,full_export,0);
  GtkWidget*full_import=button("RESTORE FULL BACKUP","setupaction");
  g_signal_connect_data(full_import,"clicked",callbacks->on_restore_full_backup,NULL,NULL,0);add(col,full_import,0);

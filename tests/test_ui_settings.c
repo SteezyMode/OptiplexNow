@@ -99,6 +99,10 @@ int main(int argc, char **argv)
     g_assert_cmpstr(draft.fields[0], ==, "198.51.100.8");
     g_assert_cmpstr(draft.fields[1], ==, "owner");
     g_assert_cmpstr(draft.startup_page, ==, "dashboard");
+    g_assert_cmpint(draft.assistant_tray_enabled, ==, 1);
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(form->assistant_tray_toggle), FALSE);
+    now_settings_collect(form, &draft);
+    g_assert_cmpint(draft.assistant_tray_enabled, ==, 0);
     for (int i = 0; i < 8; ++i) {
         g_assert_cmpint(draft.order[i], ==, i);
         g_assert_cmpuint(draft.tray_selected[i], ==, 1);

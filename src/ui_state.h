@@ -11,5 +11,7 @@ void now_ui_state_set_start_page(const char *name);
 /* Optional per-device host management: disabled on all fresh installs. */
 gboolean now_ui_state_gpu_power_enabled(void);
 void now_ui_state_set_gpu_power_enabled(gboolean enabled);
+gboolean now_ui_state_assistant_tray_enabled(void);
+void now_ui_state_set_assistant_tray_enabled(gboolean enabled);
 gboolean now_ui_state_save(void);
 #endif

@@ -55,6 +55,17 @@ class SettingsNavigationTests(unittest.TestCase):
         self.assertIn('g_signal_connect(videos_tab,"clicked",G_CALLBACK(on_videos_tab),NULL);', SOURCE)
         self.assertNotIn('button("SOFTWARE","navtab")', SOURCE)
 
+    def test_assistant_and_subhub_links(self):
+        self.assertIn('now_nav_bind_link(assistant_tab,main_pages,"assistant")', SOURCE)
+        self.assertLess(SOURCE.index('add(nav,assistant_tab,0)'), SOURCE.index('add(nav,settings_tab,0)'))
+        self.assertIn('browser_open("https://ai.monumentrisk.com")', SOURCE)
+        self.assertIn('gtk_menu_item_new_with_label("Assistant")', SOURCE)
+        self.assertIn('now_ui_state_assistant_tray_enabled()', SOURCE)
+        self.assertIn('G_CALLBACK(subhub_open)', SOURCE)
+        self.assertIn('127.0.0.1:17876', SOURCE)
+        self.assertIn('StrictHostKeyChecking=yes', SOURCE)
+        self.assertIn('gtk_expander_new("BACKUP & MAINTENANCE")', SETTINGS)
+
     def test_settings_save_cancel_and_pair_callbacks_have_valid_lifetimes(self):
         self.assertIn('PairContext server_context, relay_context;', SETTINGS_HEADER)
         self.assertIn('PresetExportContext export_context;', SETTINGS_HEADER)

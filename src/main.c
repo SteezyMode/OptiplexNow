@@ -18,6 +18,7 @@
 #include <dirent.h>
 #include <dlfcn.h>
 #include <netdb.h>
+#include <ifaddrs.h>
 #include <sys/socket.h>
 #include <poll.h>
 #include "process.h"
@@ -172,7 +173,7 @@ static int preset_pick(char*out,size_t n,void*parent,int save){
       "CANCEL",GTK_RESPONSE_CANCEL,save?"SAVE":"OPEN",GTK_RESPONSE_OK,NULL);
  const char*home=getenv("HOME"); if(home&&*home)gtk_file_chooser_set_current_folder(GTK_FILE_CHOOSER(d),home);
  if(save){
-   gtk_file_chooser_set_current_name(GTK_FILE_CHOOSER(d),"My-OptiPlex.onp");
+   gtk_file_chooser_set_current_name(GTK_FILE_CHOOSER(d),"My-Bruiser.onp");
    gtk_file_chooser_set_do_overwrite_confirmation(GTK_FILE_CHOOSER(d),1);
  }
  int ok=0; if(gtk_dialog_run(GTK_DIALOG(d))==GTK_RESPONSE_OK){
@@ -267,6 +268,103 @@ static GtkWidget* button(const char *text,const char *id) {
 }
 static void add(GtkWidget*box,GtkWidget*child,int expand) {gtk_box_pack_start(GTK_BOX(box),child,expand,expand,0);}
 static void say(const char *s) {if(footer)set_footer(s);}
+
+/* Browser-only household assistant. No model or auth changes on the client. */
+static void assistant_open(GtkWidget *unused,gpointer data){
+ (void)unused;(void)data;browser_open("https://ai.monumentrisk.com");
+}
+
+/* SubHub stays on the server's loopback interface. Remote clients use only
+ * their already trusted ordinary SSH credentials, never Games credentials. */
+static GSubprocess *subhub_tunnel=NULL;
+static guint16 subhub_port=0;
+static gboolean subhub_checking=FALSE;
+static NowHostJobTarget subhub_target;
+static void subhub_close(void){
+ if(subhub_tunnel){g_subprocess_force_exit(subhub_tunnel);g_clear_object(&subhub_tunnel);}
+ subhub_port=0;
+}
+static gboolean subhub_local(const char *host){
+ if(!g_ascii_strcasecmp(host,g_get_host_name()) ||
+   !strcmp(host,"localhost") || !strcmp(host,"127.0.0.1") || !strcmp(host,"::1"))return TRUE;
+ /* The configured host is normally its Tailscale IPv4, including on
+  * the server itself. Match local interface addresses without DNS or SSH. */
+ struct ifaddrs *interfaces=NULL;
+ if(getifaddrs(&interfaces)!=0)return FALSE;
+ gboolean local=FALSE;
+ for(struct ifaddrs *p=interfaces;p && !local;p=p->ifa_next){
+  if(!p->ifa_addr || p->ifa_addr->sa_family!=AF_INET)continue;
+  char address[NI_MAXHOST];
+  if(getnameinfo(p->ifa_addr,sizeof(struct sockaddr_in),address,sizeof address,NULL,0,NI_NUMERICHOST)==0 &&
+     !strcmp(host,address))local=TRUE;
+ }
+ freeifaddrs(interfaces);
+ return local;
+}
+static void subhub_probe(GTask *task,gpointer source,gpointer data,GCancellable *cancel){
+ (void)source;
+ guint16 port=(guint16)GPOINTER_TO_UINT(data);
+ for(int i=0;i<7;i++){
+  GSocketClient *client=g_socket_client_new();
+  g_socket_client_set_timeout(client,1);
+  g_socket_client_set_enable_proxy(client,FALSE);
+  GSocketConnection *connection=g_socket_client_connect_to_host(client,"127.0.0.1",port,cancel,NULL);
+  g_object_unref(client);
+  if(connection){
+   const char request[]="GET /healthz HTTP/1.0\r\nHost: localhost\r\nConnection: close\r\n\r\n";
+   GOutputStream *output=g_io_stream_get_output_stream(G_IO_STREAM(connection));
+   GInputStream *input=g_io_stream_get_input_stream(G_IO_STREAM(connection));
+   char response[64]={0};gsize got=0;
+   gboolean ok=g_output_stream_write_all(output,request,sizeof request-1,NULL,cancel,NULL)
+      && g_input_stream_read_all(input,response,12,&got,cancel,NULL)
+      && got==12 && (!strncmp(response,"HTTP/1.0 200",12)||!strncmp(response,"HTTP/1.1 200",12));
+   g_io_stream_close(G_IO_STREAM(connection),NULL,NULL);
+   g_object_unref(connection);
+   if(ok){g_task_return_boolean(task,TRUE);return;}
+  }
+  g_usleep(250000);
+ }
+ g_task_return_boolean(task,FALSE);
+}
+static void subhub_ready(GObject *source,GAsyncResult *result,gpointer data){
+ (void)source;(void)data;subhub_checking=FALSE;
+ gboolean ok=g_task_propagate_boolean(G_TASK(result),NULL);
+ if(!ok || !now_host_job_target_matches(&subhub_target,cfg[0],cfg[1],"")){
+  subhub_close();say("SUBHUB UNAVAILABLE. CHECK SERVER AND TRUSTED SSH ACCESS.");return;
+ }
+ char url[80];snprintf(url,sizeof url,"http://127.0.0.1:%u/",(unsigned)subhub_port);
+ browser_open(url);
+ say("SUBHUB OPENED");
+}
+static void subhub_open(GtkWidget *unused,gpointer data){
+ (void)unused;(void)data;
+ if(subhub_checking)return;
+ if(!now_valid_host(cfg[0]) || !now_valid_user(cfg[1])){
+  say("SET SERVER ADDRESS AND SSH USER FIRST");return;
+ }
+ if(subhub_port && !now_host_job_target_matches(&subhub_target,cfg[0],cfg[1],""))subhub_close();
+ if(!subhub_port){
+  if(!now_host_job_target_capture(&subhub_target,cfg[0],cfg[1],""))return;
+  if(subhub_local(cfg[0]))subhub_port=17876;
+  else{
+   GSocketListener *listener=g_socket_listener_new();
+   GInetAddress *loop=g_inet_address_new_loopback(G_SOCKET_FAMILY_IPV4);
+   GSocketAddress *address=g_inet_socket_address_new(loop,0),*bound=NULL;
+   gboolean ok=g_socket_listener_add_address(listener,address,G_SOCKET_TYPE_STREAM,G_SOCKET_PROTOCOL_TCP,NULL,&bound,NULL);
+   if(ok)subhub_port=g_inet_socket_address_get_port(G_INET_SOCKET_ADDRESS(bound));
+   g_clear_object(&bound);g_object_unref(address);g_object_unref(loop);g_object_unref(listener);
+   if(!ok){say("COULD NOT ALLOCATE SUBHUB LOCAL PORT");return;}
+   char forward[100];snprintf(forward,sizeof forward,"127.0.0.1:%u:127.0.0.1:17876",(unsigned)subhub_port);
+   const gchar *args[]={"ssh","-N","-o","BatchMode=yes","-o","StrictHostKeyChecking=yes","-o","ExitOnForwardFailure=yes","-o","ConnectTimeout=5","-o","ServerAliveInterval=15","-o","ServerAliveCountMax=2","-L",forward,"-l",cfg[1],"--",cfg[0],NULL};
+   subhub_tunnel=g_subprocess_newv(args,G_SUBPROCESS_FLAGS_STDOUT_SILENCE|G_SUBPROCESS_FLAGS_STDERR_SILENCE,NULL);
+   if(!subhub_tunnel){subhub_close();say("COULD NOT START SUBHUB SSH TUNNEL");return;}
+  }
+ }
+ subhub_checking=TRUE;say("CONNECTING TO SUBHUB...");
+ GTask *task=g_task_new(NULL,NULL,subhub_ready,NULL);
+ g_task_set_task_data(task,GUINT_TO_POINTER((guint)subhub_port),NULL);
+ g_task_run_in_thread(task,subhub_probe);g_object_unref(task);
+}
 
 static int terminal_launch(char *const args[]) {
  if(now_program_exists("xfce4-terminal")){char *argv[24];int i=0;argv[i++]="xfce4-terminal";argv[i++]="--disable-server";argv[i++]="-x";
@@ -3164,6 +3262,12 @@ static void tray_build_menu(void){
   }
  }
  tray_separator();
+ if(now_ui_state_assistant_tray_enabled()){
+  GtkWidget*item=gtk_menu_item_new_with_label("Assistant");
+  g_signal_connect(item,"activate",G_CALLBACK(assistant_open),NULL);
+  gtk_menu_shell_append(GTK_MENU_SHELL(tray_menu),item);
+  tray_separator();
+ }
  tray_menu_item("Restart streaming service…",NOW_TRAY_RESTART_STREAMING);
  tray_separator();
  tray_menu_item("System Info",NOW_TRAY_OPEN_SYSTEM_INFO);
@@ -3341,6 +3445,10 @@ int main(int argc,char**argv) {
  g_signal_connect(downloads_tab,"clicked",G_CALLBACK(on_downloads_tab),NULL);
  now_nav_mark_tab(downloads_tab,"downloads");
  add(nav,downloads_tab,0);
+ GtkWidget*assistant_tab=button("ASSISTANT","navtab");
+ now_nav_bind_link(assistant_tab,main_pages,"assistant");
+ now_nav_mark_tab(assistant_tab,"assistant");
+ add(nav,assistant_tab,0);
  GtkWidget*settings_tab=button("SETTINGS","navtab");
  g_signal_connect(settings_tab,"clicked",G_CALLBACK(on_settings),NULL);
  now_nav_mark_tab(settings_tab,"settings");
@@ -3389,13 +3497,23 @@ int main(int argc,char**argv) {
    "The tray shortcut opens the same authorized library.","helper");
  gtk_label_set_line_wrap(GTK_LABEL(video_info),TRUE);
  add(video_pref_box,video_info,0);
- GtkWidget*video_settings=button("SERVER & VIDEO SETTINGS","setupaction");
- g_signal_connect(video_settings,"clicked",G_CALLBACK(on_settings),NULL);
+ GtkWidget*video_settings=button("OPEN SUBHUB  ↗","setupaction");
+ g_signal_connect(video_settings,"clicked",G_CALLBACK(subhub_open),NULL);
  add(video_pref_box,video_settings,0);
  gtk_container_add(GTK_CONTAINER(video_advanced),video_pref_box);
  add(videos_home,video_advanced,0);
  gtk_stack_add_named(GTK_STACK(main_pages),videos_home,"videos");
  gtk_widget_show_all(videos_home);
+ GtkWidget*assistant_home=gtk_box_new(GTK_ORIENTATION_VERTICAL,14);
+ gtk_container_set_border_width(GTK_CONTAINER(assistant_home),20);
+ GtkWidget*assistant_intro=label("Your local assistant, hosted on your server.","helper");
+ gtk_label_set_line_wrap(GTK_LABEL(assistant_intro),TRUE);add(assistant_home,assistant_intro,0);
+ GtkWidget*assistant_button=button("OPEN ASSISTANT  ↗","tile");
+ gtk_widget_set_size_request(assistant_button,-1,56);
+ g_signal_connect(assistant_button,"clicked",G_CALLBACK(assistant_open),NULL);
+ add(assistant_home,assistant_button,0);
+ gtk_stack_add_named(GTK_STACK(main_pages),assistant_home,"assistant");
+ gtk_widget_show_all(assistant_home);
  /* A separate, optional GTK library view; no new host privileges.
   * Real catalog browsing uses the upstream OpenSubsonic app-password API.
   * Native playback and tray controls are gated on later physical tests. */
@@ -3488,5 +3606,5 @@ int main(int argc,char**argv) {
  g_timeout_add(300,reopen_check,NULL);
  g_timeout_add(15000,periodic,NULL);refresh();
  if(first_run)g_idle_add(first_setup,NULL); /* first run setup */
- gtk_main();return 0;
+ gtk_main();subhub_close();return 0;
 }

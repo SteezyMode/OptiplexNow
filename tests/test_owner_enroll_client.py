@@ -161,7 +161,7 @@ class EnrollmentClientTests(unittest.TestCase):
         self.assertIn('answer.get("status") == "already_authorized"', client_ui)
         self.assertIn("ALREADY AUTHORIZED for Bruiser-managed host services.", client_ui)
         self.assertIn("Bruiser OWNER-SERVICE ACCESS VERIFIED.", client_ui)
-        self.assertIn("NOW approval does not revoke or gate that direct streaming.", client_ui)
+        self.assertIn("Bruiser approval does not revoke or gate that direct streaming.", client_ui)
         self.assertIn("WOLF PAIRING IS INDEPENDENT.", main)
         self.assertIn("NO STEAM FALLBACK", main)
         downloads = (ROOT / "src/downloads_flow.c").read_text()

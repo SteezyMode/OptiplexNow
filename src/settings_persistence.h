@@ -20,6 +20,7 @@ typedef struct {
     const char *startup_page;
     int login_tray_enabled;
     int gpu_power_enabled;
+    int assistant_tray_enabled;
 } NowSettingsDraft;
 
 typedef enum {

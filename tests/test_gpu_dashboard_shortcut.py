@@ -20,6 +20,7 @@ class DashboardGpuShortcutTests(unittest.TestCase):
         self.assertIn('gtk_grid_attach(GTK_GRID(metrics),cpu_group,0,0,1,2);', source)
         self.assertIn('gtk_grid_attach(GTK_GRID(metrics),gpu_group,1,0,1,2);', source)
         self.assertIn('GtkWidget *target=gtk_button_new();', source)
+        self.assertIn('gtk_widget_set_focus_on_click(target,FALSE);', source)
         self.assertIn('g_signal_connect(target,"clicked",callback,NULL);', source)
         self.assertIn('gtk_box_pack_start(GTK_BOX(pair),top,TRUE,TRUE,0);', source)
         self.assertIn('gtk_box_pack_start(GTK_BOX(pair),bottom,TRUE,TRUE,0);', source)

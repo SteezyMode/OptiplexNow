@@ -668,7 +668,7 @@ static gboolean finish_on_main(void *arg) {
      if(*r->cpu_power){
        gchar *base=g_markup_escape_text(val,-1);
        gchar *power=g_markup_escape_text(r->cpu_power,-1);
-       gchar *markup=g_strdup_printf("%s<span size='smaller' foreground='#b1b5ad' rise='700'>  ·  %s</span>",base,power);
+       gchar *markup=g_strdup_printf("%s<span size='smaller' foreground='#b1b5ad' rise='700'>  ·  cap %s</span>",base,power);
        gtk_label_set_markup(GTK_LABEL(metric_cpu),markup);
        g_free(markup);g_free(power);g_free(base);
      }else gtk_label_set_text(GTK_LABEL(metric_cpu),val);

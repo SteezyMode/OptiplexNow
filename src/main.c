@@ -128,7 +128,7 @@ static void tray_show_window(void);
 static void videos_status_message(const char *message);
 static void on_system_info(void*w,void*p);
 static void settings_discard(GtkWidget*w,gpointer unused);
-static GtkWidget *tiles[9],*powers[3],*extras_grid;
+static GtkWidget *tiles[9],*powers[3];
 static int last_columns=0, last_power_columns=0, status_inflight=0, power_inflight=0;
 #define ALL_SERVICES_MASK 255u
 #define NEW_INSTALL_FEATURED_MASK 207u
@@ -2317,16 +2317,14 @@ static void reflow(int width) {
      void*parent=gtk_widget_get_parent(tiles[i]);
      if(parent)gtk_container_remove(GTK_CONTAINER(parent),tiles[i]);
    }
-   unsigned featured=featured_mask();int primary=0,other=0;
+   int primary=0;
    for(int i=0;i<8;i++){
      if(i==0 || i==1 || i==4)continue;
-     int chosen=(featured&(1u<<i))!=0;
-     int pos=chosen?primary++:other++;
-     gtk_grid_attach(GTK_GRID(chosen?grid:extras_grid),tiles[i],pos%cols,pos/cols,1,1);
+     int pos=primary++;
+     gtk_grid_attach(GTK_GRID(grid),tiles[i],pos%cols,pos/cols,1,1);
      g_object_unref(tiles[i]);
    }
    gtk_widget_show_all(grid);
-   gtk_widget_show_all(extras_grid);
  }
  if(pcols!=last_power_columns){
    last_power_columns=pcols;
@@ -3218,6 +3216,7 @@ static void tray_dispatch_restart(void *context)
 static void tray_dispatch_service(void *context, int index)
 {
     (void)context;
+    if(index==NOW_TRAY_ASSISTANT){assistant_open(NULL,NULL);return;}
     if(index==1){now_media_open_videos();return;}
     on_tile(NULL, (void *)(long)index);
 }
@@ -3297,13 +3296,14 @@ static void tray_build_menu(void){
  tray_menu=now_tray_menu_owned_new();
  tray_menu_item("Open Bruiser",NOW_TRAY_OPEN_WINDOW);
  unsigned mask=tray_button_mask();
+ if(now_ui_state_assistant_tray_enabled())mask|=1u<<NOW_TRAY_ASSISTANT;
  if(mask){
   tray_separator();
   char desktop[128];
   now_tray_desktop_caption(desktop, sizeof desktop);
-  int order[NOW_TRAY_ACTIONS];
+  int order[NOW_TRAY_ORDER_COUNT];
   now_tray_order_load(order);
-  for (int position = 0; position < NOW_TRAY_ACTIONS; ++position) {
+  for (int position = 0; position < NOW_TRAY_ORDER_COUNT; ++position) {
       int action = order[position];
       if (!(mask & (1u << action))) {
           continue;
@@ -3320,12 +3320,6 @@ static void tray_build_menu(void){
   }
  }
  tray_separator();
- if(now_ui_state_assistant_tray_enabled()){
-  GtkWidget*item=gtk_menu_item_new_with_label("Assistant");
-  g_signal_connect(item,"activate",G_CALLBACK(assistant_open),NULL);
-  gtk_menu_shell_append(GTK_MENU_SHELL(tray_menu),item);
-  tray_separator();
- }
  tray_menu_item("Restart streaming service…",NOW_TRAY_RESTART_STREAMING);
  tray_separator();
  tray_menu_item("System Info",NOW_TRAY_OPEN_SYSTEM_INFO);
@@ -3635,10 +3629,6 @@ int main(int argc,char**argv) {
  add(software,label("OTHER APPS","section"),0);
  grid=gtk_grid_new();gtk_grid_set_column_homogeneous(GTK_GRID(grid),1);gtk_grid_set_row_spacing(GTK_GRID(grid),7);gtk_grid_set_column_spacing(GTK_GRID(grid),7);
  gtk_widget_set_hexpand(grid,1);add(software,grid,0);
- GtkWidget*extras=gtk_expander_new("ADDITIONAL SERVICES");add(software,extras,0);
- extras_grid=gtk_grid_new();gtk_grid_set_column_homogeneous(GTK_GRID(extras_grid),1);
- gtk_grid_set_row_spacing(GTK_GRID(extras_grid),7);gtk_grid_set_column_spacing(GTK_GRID(extras_grid),7);
- gtk_widget_set_hexpand(extras_grid,1);gtk_container_add(GTK_CONTAINER(extras),extras_grid);
  const char *names[]={"GAMES","VIDEOS","MUSIC","FILES","DOWNLOADS","TERMINAL","DESKTOP","WEB GAMING"};
  for(int i=0;i<8;i++){tiles[i]=button(names[i],"tile");g_signal_connect_data(tiles[i],"clicked",(GCallback)on_tile,(void*)(long)i,NULL,0);}
  GtkWidget*sec=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,6);add(sec,label("SERVER POWER","section"),1);add(body,sec,0);

@@ -73,6 +73,7 @@ for name in ('gpu-power-ui.py', 'gpu_power_host.py', 'cpu-power-ui.py'):
 # by the host administrator. No sudoers changes during package installation.
 shutil.copy2(root/'server/bruiser-cpu-power',pkg/'usr/lib/optiplex-now/bruiser-cpu-power')
 (pkg/'usr/lib/optiplex-now/bruiser-cpu-power').chmod(0o755)
+shutil.copy2(root/'server/bruiser-cpu-power.service',pkg/'usr/lib/optiplex-now/bruiser-cpu-power.service')
 # Owner-only alpha enrollment: client stage request, local host approval.
 # Never install a new host authorized_keys line or grant access on package setup.
 for name in ('owner-enroll-client.py', 'owner-enroll-ui.py', 'owner-approvals-ui.py', 'owner-qr.py', 'moonlight-identity-proof.py'):

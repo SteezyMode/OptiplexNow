@@ -14,9 +14,9 @@
     } \
 } while (0)
 
-static int same_order(const int left[8], const int right[8])
+static int same_order(const int left[NOW_TRAY_ORDER_COUNT], const int right[NOW_TRAY_ORDER_COUNT])
 {
-    return memcmp(left, right, 8 * sizeof(int)) == 0;
+    return memcmp(left, right, NOW_TRAY_ORDER_COUNT * sizeof(int)) == 0;
 }
 
 int main(void)
@@ -41,9 +41,9 @@ int main(void)
     EXPECT(setenv("HOME", home, 1) == 0);
     EXPECT(setenv("XDG_CONFIG_HOME", xdg, 1) == 0);
 
-    int identity[8] = {0,1,2,3,4,5,6,7};
-    int reversed[8] = {7,6,5,4,3,2,1,0};
-    int order[8] = {0};
+    int identity[NOW_TRAY_ORDER_COUNT] = {0,1,2,3,4,5,6,7,8};
+    int reversed[NOW_TRAY_ORDER_COUNT] = {7,6,5,4,3,2,1,0,8};
+    int order[NOW_TRAY_ORDER_COUNT] = {0};
     EXPECT(now_tray_parse_order("76543210\n", order) == 1);
     EXPECT(same_order(order, reversed));
     EXPECT(now_tray_parse_order("01234567\r\n", order) == 1);
@@ -52,7 +52,11 @@ int main(void)
     EXPECT(same_order(order, identity));
     EXPECT(now_tray_parse_order("00123456\n", order) == 0);
     EXPECT(same_order(order, identity));
-    EXPECT(now_tray_parse_order("012345678", order) == 0);
+    EXPECT(now_tray_parse_order("012345678", order) == 1);
+    EXPECT(same_order(order, identity));
+    EXPECT(now_tray_parse_order("801234567", order) == 1);
+    EXPECT(order[0] == NOW_TRAY_ASSISTANT);
+    EXPECT(now_tray_parse_order("012345679", order) == 0);
     EXPECT(now_tray_parse_order("01234567\nx", order) == 0);
     EXPECT(now_tray_parse_mask("0") == 0);
     EXPECT(now_tray_parse_mask("173") == 173);
@@ -71,7 +75,7 @@ int main(void)
     struct stat st;
     EXPECT(stat(path, &st) == 0);
     EXPECT((st.st_mode & 077) == 0);
-    int duplicates[8] = {0,0,2,3,4,5,6,7};
+    int duplicates[NOW_TRAY_ORDER_COUNT] = {0,0,2,3,4,5,6,7,8};
     EXPECT(now_tray_order_save(duplicates) == 0);
     now_tray_order_load(order);
     EXPECT(same_order(order, reversed));
@@ -106,7 +110,9 @@ int main(void)
     EXPECT(strcmp(service, "Desktop — Steam Deck") == 0);
     EXPECT(now_tray_service_caption(1, "ignored", service, sizeof service));
     EXPECT(strcmp(service, "Videos — Jellyfin") == 0);
-    EXPECT(!now_tray_service_caption(8, "bad", service, sizeof service));
+    EXPECT(now_tray_service_caption(NOW_TRAY_ASSISTANT, "ignored", service, sizeof service));
+    EXPECT(strcmp(service, "Assistant — Open WebUI") == 0);
+    EXPECT(!now_tray_service_caption(9, "bad", service, sizeof service));
 
     passed = 1;
 cleanup:

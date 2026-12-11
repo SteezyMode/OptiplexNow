@@ -7,7 +7,7 @@ int now_tray_dispatch_action(int action, const NowTrayActions *handlers,
         return 0;
     }
 
-    if (action >= 0 && action < NOW_TRAY_ACTIONS) {
+    if (action >= 0 && action < NOW_TRAY_ORDER_COUNT) {
         if (!handlers->launch_service) {
             return 0;
         }

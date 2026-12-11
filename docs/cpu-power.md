@@ -15,6 +15,10 @@ sudo install -o root -g root -m 0755 /usr/lib/optiplex-now/bruiser-cpu-power /us
 printf '%s\n' '{"min_w":20,"max_w":65,"max_burst_w":75}' | sudo tee /etc/bruiser-cpu-power.json >/dev/null
 sudo chown root:root /etc/bruiser-cpu-power.json
 sudo chmod 0644 /etc/bruiser-cpu-power.json
+sudo install -d -o root -g root -m 0700 /var/lib/bruiser-cpu-power
+sudo install -o root -g root -m 0644 /usr/lib/optiplex-now/bruiser-cpu-power.service /etc/systemd/system/bruiser-cpu-power.service
+sudo systemctl daemon-reload
+sudo systemctl enable bruiser-cpu-power.service
 sudo visudo -f /etc/sudoers.d/bruiser-cpu-power
 ```
 
@@ -34,11 +38,13 @@ Power Saver/Balanced/Performance correspond to 25/45/65 W with those bounds.
 Turbo is independent; burst cap is sustained +10 W, bounded by the configured
 maximum. Frequency is a read-only average reported by /proc/cpuinfo, not a
 guarantee of effective clock. Power readings are short sample averages, not wall
-power. Changes are live only; persistence across reboot and factory restore are
-not implemented in this pilot. The host's original 65/122 W factory configuration
+power. Successful explicit changes are saved atomically to a root-owned state file.
+The enabled oneshot service restores the saved cap and turbo flag at boot; if
+nothing has been saved, the service does not change the host. Factory restore
+is not implemented in this pilot. The host's original 65/122 W factory configuration
 can be restored manually by the administrator if desired.
 
-Remove the sudoers file to revoke control. Removing the helper does not
+Disable the boot service and remove the sudoers file to revoke control. Removing the helper does not
 automatically restore previously applied settings. Do not run the control
 against unsupported or multi-package hardware. Hardware acceptance and full
 CI must precede official release.

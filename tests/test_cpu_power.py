@@ -32,6 +32,26 @@ class CpuPowerTests(unittest.TestCase):
         self.assertEqual(helper.read(self.burst), 35000000)
         self.assertEqual(helper.read(self.turbo), 0)
 
+    def test_persist_and_restore(self):
+        with patch.object(helper, "STATE", self.p / "settings.json"):
+            helper.set_limits(self.p, 45, 1, 20, 65, 75, persist=True)
+            self.assertEqual(helper.load_settings(), (45, 1))
+            self.sustained.write_text("65000000")
+            self.burst.write_text("122000000")
+            self.turbo.write_text("1")
+            helper.set_limits(self.p, *helper.load_settings(), 20, 65, 75)
+            self.assertEqual(helper.read(self.sustained), 45000000)
+            self.assertEqual(helper.read(self.burst), 55000000)
+            self.assertEqual(helper.read(self.turbo), 0)
+
+    def test_failed_save_rolls_back(self):
+        with patch.object(helper, "STATE", self.p / "missing" / "settings.json"):
+            with self.assertRaises(OSError):
+                helper.set_limits(self.p, 25, 1, 20, 65, 75, persist=True)
+        self.assertEqual(helper.read(self.sustained), 65000000)
+        self.assertEqual(helper.read(self.burst), 122000000)
+        self.assertEqual(helper.read(self.turbo), 1)
+
     def test_reject_out_of_bounds_without_writes(self):
         for value in (19, 66):
             with self.assertRaises(ValueError):

@@ -128,7 +128,7 @@ static void tray_show_window(void);
 static void videos_status_message(const char *message);
 static void on_system_info(void*w,void*p);
 static void settings_discard(GtkWidget*w,gpointer unused);
-static GtkWidget *tiles[9],*powers[3],*extras_grid;
+static GtkWidget *tiles[9],*powers[3];
 static int last_columns=0, last_power_columns=0, status_inflight=0, power_inflight=0;
 #define ALL_SERVICES_MASK 255u
 #define NEW_INSTALL_FEATURED_MASK 207u
@@ -574,7 +574,7 @@ static void setup_tailscale(void)
     now_tailscale_install_async(tailscale_install_done, NULL);
 }
 
-typedef struct { int type; int success; int tail; char message[300]; char cpu[40],gpu[40],cpu_load[40],gpu_load[40],gpu_cap[40],ram_used[40],vram_used[40],vpn_state[80],wolf_state[80],wolf_sessions[80],free_space[40]; int drive_count; Drive drives[MAX_DRIVES]; char model[160]; NowHostJobTarget target; int gpu_power_opt_in; char specs[7][160]; } Result;
+typedef struct { int type; int success; int tail; char message[300]; char cpu[40],gpu[40],cpu_load[40],gpu_load[40],gpu_cap[40],cpu_power[40],ram_used[40],vram_used[40],vpn_state[80],wolf_state[80],wolf_sessions[80],free_space[40]; int drive_count; Drive drives[MAX_DRIVES]; char model[160]; NowHostJobTarget target; int gpu_power_opt_in; char specs[7][160]; } Result;
 static void set_drive_readout(void){
   if(!metric_free)return;
   int n=gtk_combo_box_get_active(GTK_COMBO_BOX(drive_combo));
@@ -663,7 +663,16 @@ static gboolean finish_on_main(void *arg) {
    gtk_style_context_remove_class(GTK_STYLE_CONTEXT(sty),"online");gtk_style_context_remove_class(GTK_STYLE_CONTEXT(sty),"offline");gtk_style_context_remove_class(GTK_STYLE_CONTEXT(sty),"pair");
    gtk_style_context_add_class(GTK_STYLE_CONTEXT(sty),r->success==1?"online":r->success==2?"pair":"offline");
    gtk_label_set_text(GTK_LABEL(status_detail),r->success==1?"":r->message);
-   if(metric_cpu){char val[110];snprintf(val,sizeof val,"CPU   %s  %s",*r->cpu_load?r->cpu_load:"--",*r->cpu?r->cpu:"");gtk_label_set_text(GTK_LABEL(metric_cpu),val);}
+   if(metric_cpu){
+     char val[110];snprintf(val,sizeof val,"CPU   %s  %s",*r->cpu_load?r->cpu_load:"--",*r->cpu?r->cpu:"");
+     if(*r->cpu_power){
+       gchar *base=g_markup_escape_text(val,-1);
+       gchar *power=g_markup_escape_text(r->cpu_power,-1);
+       gchar *markup=g_strdup_printf("%s<span size='smaller' foreground='#b1b5ad' rise='700'>  ·  cap %s</span>",base,power);
+       gtk_label_set_markup(GTK_LABEL(metric_cpu),markup);
+       g_free(markup);g_free(power);g_free(base);
+     }else gtk_label_set_text(GTK_LABEL(metric_cpu),val);
+   }
    if(metric_gpu){
      char val[110];
      snprintf(val,sizeof val,"GPU   %s  %s",
@@ -780,6 +789,7 @@ static void *worker(void*arg){
       "printf 'CPU_LOAD='; awk 'NR==1 {total=0; for(i=2;i<=NF;i++)total+=$i; idle=$5+$6; print total,idle}' /proc/stat | "
       "awk '{a=$1;b=$2; system(\"sleep 0.2\"); getline < \"/proc/stat\"; total=0; for(i=2;i<=NF;i++)total+=$i; idle=$5+$6; if(total>a)printf \"%.0f%%\\n\",100*(1-(idle-b)/(total-a)); else print \"--\"}' ; "
       "printf 'RAM_USED='; awk '/MemTotal:/ {t=$2} /MemAvailable:/ {a=$2} END {if(t>0)printf \"%.1f / %.1f GiB\\n\",(t-a)/1048576,t/1048576}' /proc/meminfo; "
+      "printf 'CPU_POWER='; if [ -x /usr/local/sbin/bruiser-cpu-power ]; then sudo -n /usr/local/sbin/bruiser-cpu-power dashboard 2>/dev/null; else printf '\\n'; fi; printf '\\n'; "
       "printf 'GPU_LOAD='; nvidia-smi --query-gpu=utilization.gpu --format=csv,noheader,nounits 2>/dev/null | head -1 | awk 'NF {print $1\"%\"}'; "
       "printf 'VRAM_USED='; nvidia-smi --query-gpu=memory.used,memory.total --format=csv,noheader,nounits 2>/dev/null | head -1 | awk -F, 'NF>=2 {printf \"%.1f / %.1f GiB\\n\",$1/1024,$2/1024}'; "
        "printf 'GPU_CAP='; if [ \"$NOW_GPU_POWER\" = 1 ] && [ -S /run/lactd.sock ] && python3 -c 'import socket; s=socket.socket(socket.AF_UNIX); s.settimeout(0.4); s.connect(\"/run/lactd.sock\"); s.close()' 2>/dev/null; then nvidia-smi --query-gpu=power.limit,power.max_limit --format=csv,noheader,nounits 2>/dev/null | head -1 | "
@@ -815,6 +825,7 @@ static void *worker(void*arg){
        now_host_get_metric(r->cpu_load,sizeof r->cpu_load,stats,"CPU_LOAD=");
        now_host_get_metric(r->gpu_load,sizeof r->gpu_load,stats,"GPU_LOAD=");
         now_host_get_metric(r->gpu_cap,sizeof r->gpu_cap,stats,"GPU_CAP=");
+        now_host_get_metric(r->cpu_power,sizeof r->cpu_power,stats,"CPU_POWER=");
        now_host_get_metric(r->ram_used,sizeof r->ram_used,stats,"RAM_USED=");
        now_host_get_metric(r->vram_used,sizeof r->vram_used,stats,"VRAM_USED=");
        now_host_get_metric(r->vpn_state,sizeof r->vpn_state,stats,"VPN_STATUS=");
@@ -2306,16 +2317,14 @@ static void reflow(int width) {
      void*parent=gtk_widget_get_parent(tiles[i]);
      if(parent)gtk_container_remove(GTK_CONTAINER(parent),tiles[i]);
    }
-   unsigned featured=featured_mask();int primary=0,other=0;
+   int primary=0;
    for(int i=0;i<8;i++){
      if(i==0 || i==1 || i==4)continue;
-     int chosen=(featured&(1u<<i))!=0;
-     int pos=chosen?primary++:other++;
-     gtk_grid_attach(GTK_GRID(chosen?grid:extras_grid),tiles[i],pos%cols,pos/cols,1,1);
+     int pos=primary++;
+     gtk_grid_attach(GTK_GRID(grid),tiles[i],pos%cols,pos/cols,1,1);
      g_object_unref(tiles[i]);
    }
    gtk_widget_show_all(grid);
-   gtk_widget_show_all(extras_grid);
  }
  if(pcols!=last_power_columns){
    last_power_columns=pcols;
@@ -2697,7 +2706,18 @@ static void on_gpu_power_settings(GtkWidget *widget, gpointer data){
  }
  static void on_dashboard_info_pressed(GtkWidget *widget,gpointer unused){
   (void)widget;(void)unused;
-  on_system_info(NULL,NULL);
+  if(!now_valid_host(cfg[0])||!now_valid_user(cfg[1])){
+    say("SET A VALID SERVER ADDRESS AND SSH USER IN SETTINGS");return;
+  }
+  const char *helper="/usr/lib/optiplex-now/cpu-power-ui.py";
+  if(!g_file_test(helper,G_FILE_TEST_IS_REGULAR)){
+    on_system_info(NULL,NULL);return;
+  }
+  gchar *args[]={"/usr/bin/python3",(gchar *)helper,cfg[0],cfg[1],NULL};
+  GError *error=NULL;
+  if(!g_spawn_async(NULL,args,NULL,G_SPAWN_DEFAULT,NULL,NULL,NULL,&error)){
+    say("COULD NOT OPEN CPU CONTROLS");g_clear_error(&error);
+  }
  }
  static gboolean dashboard_metric_cursor(GtkWidget *widget, GdkEventCrossing *event,
                                         gpointer unused){
@@ -3196,6 +3216,7 @@ static void tray_dispatch_restart(void *context)
 static void tray_dispatch_service(void *context, int index)
 {
     (void)context;
+    if(index==NOW_TRAY_ASSISTANT){assistant_open(NULL,NULL);return;}
     if(index==1){now_media_open_videos();return;}
     on_tile(NULL, (void *)(long)index);
 }
@@ -3275,13 +3296,14 @@ static void tray_build_menu(void){
  tray_menu=now_tray_menu_owned_new();
  tray_menu_item("Open Bruiser",NOW_TRAY_OPEN_WINDOW);
  unsigned mask=tray_button_mask();
+ if(now_ui_state_assistant_tray_enabled())mask|=1u<<NOW_TRAY_ASSISTANT;
  if(mask){
   tray_separator();
   char desktop[128];
   now_tray_desktop_caption(desktop, sizeof desktop);
-  int order[NOW_TRAY_ACTIONS];
+  int order[NOW_TRAY_ORDER_COUNT];
   now_tray_order_load(order);
-  for (int position = 0; position < NOW_TRAY_ACTIONS; ++position) {
+  for (int position = 0; position < NOW_TRAY_ORDER_COUNT; ++position) {
       int action = order[position];
       if (!(mask & (1u << action))) {
           continue;
@@ -3298,12 +3320,6 @@ static void tray_build_menu(void){
   }
  }
  tray_separator();
- if(now_ui_state_assistant_tray_enabled()){
-  GtkWidget*item=gtk_menu_item_new_with_label("Assistant");
-  g_signal_connect(item,"activate",G_CALLBACK(assistant_open),NULL);
-  gtk_menu_shell_append(GTK_MENU_SHELL(tray_menu),item);
-  tray_separator();
- }
  tray_menu_item("Restart streaming service…",NOW_TRAY_RESTART_STREAMING);
  tray_separator();
  tray_menu_item("System Info",NOW_TRAY_OPEN_SYSTEM_INFO);
@@ -3584,10 +3600,11 @@ int main(int argc,char**argv) {
  metric_cpu=label("CPU   --","metric");metric_gpu=label("GPU   --","metric");
  /* Optional cap telemetry must not force a wide minimum when enabled. */
  gtk_label_set_ellipsize(GTK_LABEL(metric_gpu),PANGO_ELLIPSIZE_END);
+ gtk_label_set_ellipsize(GTK_LABEL(metric_cpu),PANGO_ELLIPSIZE_END);
  /* Two native buttons, each containing its original two readouts.
   * One shared hover/focus outline per pair; no individual metric hitboxes. */
  metric_ram=label("RAM   --","metric");metric_vram=label("VRAM   --","metric");
- GtkWidget *cpu_group=dashboard_metric_shortcut(metric_cpu,metric_ram,"Open System Info",G_CALLBACK(on_dashboard_info_pressed));
+ GtkWidget *cpu_group=dashboard_metric_shortcut(metric_cpu,metric_ram,"Open CPU power controls",G_CALLBACK(on_dashboard_info_pressed));
  GtkWidget *gpu_group=dashboard_metric_shortcut(metric_gpu,metric_vram,"Open GPU power controls",G_CALLBACK(on_dashboard_gpu_pressed));
  gtk_grid_attach(GTK_GRID(metrics),cpu_group,0,0,1,2);
  gtk_grid_attach(GTK_GRID(metrics),gpu_group,1,0,1,2);
@@ -3612,10 +3629,6 @@ int main(int argc,char**argv) {
  add(software,label("OTHER APPS","section"),0);
  grid=gtk_grid_new();gtk_grid_set_column_homogeneous(GTK_GRID(grid),1);gtk_grid_set_row_spacing(GTK_GRID(grid),7);gtk_grid_set_column_spacing(GTK_GRID(grid),7);
  gtk_widget_set_hexpand(grid,1);add(software,grid,0);
- GtkWidget*extras=gtk_expander_new("ADDITIONAL SERVICES");add(software,extras,0);
- extras_grid=gtk_grid_new();gtk_grid_set_column_homogeneous(GTK_GRID(extras_grid),1);
- gtk_grid_set_row_spacing(GTK_GRID(extras_grid),7);gtk_grid_set_column_spacing(GTK_GRID(extras_grid),7);
- gtk_widget_set_hexpand(extras_grid,1);gtk_container_add(GTK_CONTAINER(extras),extras_grid);
  const char *names[]={"GAMES","VIDEOS","MUSIC","FILES","DOWNLOADS","TERMINAL","DESKTOP","WEB GAMING"};
  for(int i=0;i<8;i++){tiles[i]=button(names[i],"tile");g_signal_connect_data(tiles[i],"clicked",(GCallback)on_tile,(void*)(long)i,NULL,0);}
  GtkWidget*sec=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,6);add(sec,label("SERVER POWER","section"),1);add(body,sec,0);

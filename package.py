@@ -4,7 +4,7 @@ import os, re, shutil, subprocess
 
 # Tagged releases use the committed version. PR validation can supply a
 # distinct Debian version so installation is not confused with a release.
-DEFAULT_VERSION = "1.23.0"
+DEFAULT_VERSION = "1.23.1"
 version = os.environ.get("NOW_PACKAGE_VERSION", DEFAULT_VERSION)
 if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:\+pr[0-9]+\.[0-9]+)?", version):
     raise SystemExit("Invalid NOW_PACKAGE_VERSION")
@@ -66,9 +66,14 @@ shutil.copy2(root/'src/moonlight-auto-pair.py',pkg/'usr/lib/optiplex-now/moonlig
 # Host enrollment and authorization remain explicit owner actions.
 # Client-side owner GPU power window, with host-local LACT bridge streamed over
 # existing owner-admin SSH. Installing the .deb makes no changes to the host.
-for name in ('gpu-power-ui.py', 'gpu_power_host.py'):
+for name in ('gpu-power-ui.py', 'gpu_power_host.py', 'cpu-power-ui.py', 'cpu_power_setup.py'):
  shutil.copy2(root/'src'/name, pkg/'usr/lib/optiplex-now'/name)
  (pkg/'usr/lib/optiplex-now'/name).chmod(0o755)
+# CPU power helper is shipped inert, installed to a privileged path only
+# by the host administrator. No sudoers changes during package installation.
+shutil.copy2(root/'server/bruiser-cpu-power',pkg/'usr/lib/optiplex-now/bruiser-cpu-power')
+(pkg/'usr/lib/optiplex-now/bruiser-cpu-power').chmod(0o755)
+shutil.copy2(root/'server/bruiser-cpu-power.service',pkg/'usr/lib/optiplex-now/bruiser-cpu-power.service')
 # Owner-only alpha enrollment: client stage request, local host approval.
 # Never install a new host authorized_keys line or grant access on package setup.
 for name in ('owner-enroll-client.py', 'owner-enroll-ui.py', 'owner-approvals-ui.py', 'owner-qr.py', 'moonlight-identity-proof.py'):

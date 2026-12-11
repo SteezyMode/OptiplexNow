@@ -10,13 +10,13 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-static const char *const service_names[NOW_TRAY_ACTIONS] = {
+static const char *const service_names[NOW_TRAY_ORDER_COUNT] = {
     "Games", "Videos", "Music", "Files", "Downloads", "Terminal",
-    "Desktop", "Web Gaming"
+    "Desktop", "Web Gaming", "Assistant"
 };
-static const char *const service_descriptions[NOW_TRAY_ACTIONS] = {
+static const char *const service_descriptions[NOW_TRAY_ORDER_COUNT] = {
     "Steam", "Jellyfin", "Dropped Needle", "SFTP", "VueTorrent", "SSH",
-    "", "Wolf UI"
+    "", "Wolf UI", "Open WebUI"
 };
 
 unsigned now_tray_parse_mask(const char *value)
@@ -33,14 +33,14 @@ unsigned now_tray_parse_mask(const char *value)
     return (unsigned)parsed;
 }
 
-static void default_order(int order[NOW_TRAY_ACTIONS])
+static void default_order(int order[NOW_TRAY_ORDER_COUNT])
 {
-    for (int i = 0; i < NOW_TRAY_ACTIONS; ++i) {
+    for (int i = 0; i < NOW_TRAY_ORDER_COUNT; ++i) {
         order[i] = i;
     }
 }
 
-int now_tray_parse_order(const char *text, int order[NOW_TRAY_ACTIONS])
+int now_tray_parse_order(const char *text, int order[NOW_TRAY_ORDER_COUNT])
 {
     if (!order) {
         return 0;
@@ -57,15 +57,16 @@ int now_tray_parse_order(const char *text, int order[NOW_TRAY_ACTIONS])
     if (len && text[len - 1] == '\r') {
         --len;
     }
-    if (len != NOW_TRAY_ACTIONS) {
+    if (len != NOW_TRAY_ACTIONS && len != NOW_TRAY_ORDER_COUNT) {
         return 0;
     }
 
     unsigned seen = 0;
-    int parsed[NOW_TRAY_ACTIONS];
-    for (int i = 0; i < NOW_TRAY_ACTIONS; ++i) {
+    int parsed[NOW_TRAY_ORDER_COUNT];
+    default_order(parsed);
+    for (size_t i = 0; i < len; ++i) {
         char digit = text[i];
-        if (digit < '0' || digit >= '0' + NOW_TRAY_ACTIONS) {
+        if (digit < '0' || digit >= '0' + (int)len) {
             return 0;
         }
         int id = digit - '0';
@@ -75,7 +76,7 @@ int now_tray_parse_order(const char *text, int order[NOW_TRAY_ACTIONS])
         parsed[i] = id;
         seen |= 1u << id;
     }
-    if (seen != NOW_TRAY_DEFAULT_MASK) {
+    if (seen != ((1u << len) - 1u)) {
         return 0;
     }
     memcpy(order, parsed, sizeof parsed);
@@ -178,7 +179,7 @@ int now_tray_videos_set_open_in_app(int enabled){
  return atomic_private_write(path,value,strlen(value));
 }
 
-void now_tray_order_load(int order[NOW_TRAY_ACTIONS])
+void now_tray_order_load(int order[NOW_TRAY_ORDER_COUNT])
 {
     if (!order) {
         return;
@@ -200,23 +201,23 @@ void now_tray_order_load(int order[NOW_TRAY_ACTIONS])
     }
 }
 
-int now_tray_order_save(const int order[NOW_TRAY_ACTIONS])
+int now_tray_order_save(const int order[NOW_TRAY_ORDER_COUNT])
 {
     if (!order) {
         return 0;
     }
-    char encoded[NOW_TRAY_ACTIONS + 2];
+    char encoded[NOW_TRAY_ORDER_COUNT + 2];
     unsigned seen = 0;
-    for (int i = 0; i < NOW_TRAY_ACTIONS; ++i) {
+    for (int i = 0; i < NOW_TRAY_ORDER_COUNT; ++i) {
         int id = order[i];
-        if (id < 0 || id >= NOW_TRAY_ACTIONS || (seen & (1u << id))) {
+        if (id < 0 || id >= NOW_TRAY_ORDER_COUNT || (seen & (1u << id))) {
             return 0;
         }
         seen |= 1u << id;
         encoded[i] = (char)('0' + id);
     }
-    encoded[NOW_TRAY_ACTIONS] = '\n';
-    encoded[NOW_TRAY_ACTIONS + 1] = '\0';
+    encoded[NOW_TRAY_ORDER_COUNT] = '\n';
+    encoded[NOW_TRAY_ORDER_COUNT + 1] = '\0';
 
     char path[PATH_MAX];
     if (!tray_order_path(path, sizeof path)) {
@@ -283,13 +284,13 @@ int now_tray_desktop_caption_save(const char *value)
 
 const char *now_tray_service_name(int index)
 {
-    return index >= 0 && index < NOW_TRAY_ACTIONS ? service_names[index] : NULL;
+    return index >= 0 && index < NOW_TRAY_ORDER_COUNT ? service_names[index] : NULL;
 }
 
 int now_tray_service_caption(int index, const char *desktop, char *out,
                              size_t capacity)
 {
-    if (index < 0 || index >= NOW_TRAY_ACTIONS || !out || capacity == 0) {
+    if (index < 0 || index >= NOW_TRAY_ORDER_COUNT || !out || capacity == 0) {
         return 0;
     }
     const char *detail = index == 6 ? desktop : service_descriptions[index];

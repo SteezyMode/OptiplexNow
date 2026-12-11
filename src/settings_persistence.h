@@ -15,7 +15,7 @@ typedef struct {
     unsigned tray_selected[NOW_TRAY_ACTIONS];
     unsigned featured_selected[NOW_TRAY_ACTIONS];
     const char *desktop_caption;
-    int order[NOW_TRAY_ACTIONS];
+    int order[NOW_TRAY_ORDER_COUNT];
     const char *web_gaming_url;
     const char *startup_page;
     int login_tray_enabled;

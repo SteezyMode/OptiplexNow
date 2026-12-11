@@ -57,6 +57,7 @@ int main(void)
         draft.tray_selected[i] = (i % 2) == 0;
         draft.featured_selected[i] = (i % 2) != 0;
     }
+    draft.order[NOW_TRAY_ASSISTANT] = NOW_TRAY_ASSISTANT;
     draft.disk_path = "/mnt/library";
     draft.browser_choice = 2;
     draft.desktop_caption = "Projector";
@@ -104,10 +105,11 @@ int main(void)
     gboolean enabled = FALSE;
     g_assert_true(now_desktop_autostart_get(&enabled));
     g_assert_true(enabled);
-    int order[8] = {0};
+    int order[NOW_TRAY_ORDER_COUNT] = {0};
     now_tray_order_load(order);
     for (int i = 0; i < 8; ++i)
         g_assert_cmpint(order[i], ==, 7 - i);
+    g_assert_cmpint(order[NOW_TRAY_ASSISTANT], ==, NOW_TRAY_ASSISTANT);
     char caption[128];
     now_tray_desktop_caption(caption, sizeof caption);
     g_assert_cmpstr(caption, ==, "Projector");
@@ -136,6 +138,7 @@ int main(void)
     now_tray_order_load(order);
     for (int i = 0; i < 8; ++i)
         g_assert_cmpint(order[i], ==, 7 - i);
+    g_assert_cmpint(order[NOW_TRAY_ASSISTANT], ==, NOW_TRAY_ASSISTANT);
     now_tray_desktop_caption(caption, sizeof caption);
     g_assert_cmpstr(caption, ==, "Projector");
 

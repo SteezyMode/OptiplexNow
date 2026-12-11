@@ -1,0 +1,12 @@
+[Unit]
+Description=Restore explicitly saved Bruiser CPU power settings
+After=systemd-modules-load.service
+ConditionPathExists=/var/lib/bruiser-cpu-power/settings.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/bruiser-cpu-power restore
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

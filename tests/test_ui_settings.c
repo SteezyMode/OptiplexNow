@@ -92,7 +92,6 @@ int main(int argc, char **argv)
                     ==, "owner");
     for (int i = 0; i < 8; ++i) {
         g_assert_nonnull(form->fields[i]);
-        g_assert_nonnull(form->featured_checks[i]);
         g_assert_nonnull(form->tray_checks[i]);
     }
     NowSettingsDraft draft = {0};
@@ -101,7 +100,9 @@ int main(int argc, char **argv)
     g_assert_cmpstr(draft.fields[1], ==, "owner");
     g_assert_cmpstr(draft.startup_page, ==, "dashboard");
     g_assert_cmpint(draft.assistant_tray_enabled, ==, 1);
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(form->assistant_tray_toggle), FALSE);
+    g_assert_nonnull(form->tray_checks[NOW_TRAY_ASSISTANT]);
+    g_assert_cmpint(draft.order[NOW_TRAY_ASSISTANT], ==, NOW_TRAY_ASSISTANT);
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(form->tray_checks[NOW_TRAY_ASSISTANT]), FALSE);
     now_settings_collect(form, &draft);
     g_assert_cmpint(draft.assistant_tray_enabled, ==, 0);
     for (int i = 0; i < 8; ++i) {

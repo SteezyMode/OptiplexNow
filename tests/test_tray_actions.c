@@ -61,7 +61,7 @@ int main(void)
     EXPECT(now_tray_dispatch_action(0, &handlers, &ui) == 1);
     EXPECT(strcmp(ui.trace, "WL") == 0);
 
-    for (int index = 1; index < NOW_TRAY_ACTIONS; ++index) {
+    for (int index = 1; index < NOW_TRAY_ORDER_COUNT; ++index) {
         memset(ui.trace, 0, sizeof ui.trace);
         ui.service = -1;
         EXPECT(now_tray_dispatch_action(index, &handlers, &ui) == 1);
@@ -87,7 +87,7 @@ int main(void)
 
     /* Unknown/stale menu IDs must not accidentally launch another action. */
     for (int index = -1; index <= 20; ++index) {
-        if ((index >= 0 && index < NOW_TRAY_ACTIONS) ||
+        if ((index >= 0 && index < NOW_TRAY_ORDER_COUNT) ||
             (index >= NOW_TRAY_OPEN_WINDOW &&
              index <= NOW_TRAY_RESTART_STREAMING)) {
             continue;

@@ -15,7 +15,7 @@ class DashboardGpuShortcutTests(unittest.TestCase):
     def test_two_native_buttons_keep_four_live_readouts(self):
         source = self.source
         self.assertIn('metric_gpu=label("GPU   --","metric");', source)
-        self.assertIn('dashboard_metric_shortcut(metric_cpu,metric_ram,"Open System Info",G_CALLBACK(on_dashboard_info_pressed))', source)
+        self.assertIn('dashboard_metric_shortcut(metric_cpu,metric_ram,"Open CPU power controls",G_CALLBACK(on_dashboard_info_pressed))', source)
         self.assertIn('dashboard_metric_shortcut(metric_gpu,metric_vram,"Open GPU power controls",G_CALLBACK(on_dashboard_gpu_pressed))', source)
         self.assertIn('gtk_grid_attach(GTK_GRID(metrics),cpu_group,0,0,1,2);', source)
         self.assertIn('gtk_grid_attach(GTK_GRID(metrics),gpu_group,1,0,1,2);', source)

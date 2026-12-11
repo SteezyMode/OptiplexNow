@@ -69,7 +69,7 @@ def status(p, low, high, burst):
         except OSError:
             continue
     model = re.search(r"^model name\s*:\s*(.+)", info, re.M)
-    return dict(success=True, model=model[1] if model else "Intel CPU",
+    return dict(success=True, api_version=2, model=model[1] if model else "Intel CPU",
                 draw_w=round(draw, 1), limit_w=cap, burst_w=short,
                 min_w=low, max_w=high, turbo=not read(PSTATE / "no_turbo"),
                 clock_mhz=round(sum(mhz) / len(mhz)) if mhz else None,

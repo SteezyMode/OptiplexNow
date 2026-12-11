@@ -152,11 +152,11 @@ def main(argv):
                 return
             value, turbo = load_settings()
             set_limits(p, value, turbo, low, high, burst)
-        s = status(p, low, high, burst)
-    if argv == ["dashboard"]:
-        print(f'{s["draw_w"]:.0f}/{s["limit_w"]:g} W')
-    else:
-        print(json.dumps(s))
+        if argv == ["dashboard"]:
+            cap = read(p / "constraint_0_power_limit_uw") / 1e6
+            print(f"{cap:g}/{high:g} W")
+        else:
+            print(json.dumps(status(p, low, high, burst)))
 
 
 if __name__ == "__main__":

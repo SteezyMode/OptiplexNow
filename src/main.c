@@ -1425,6 +1425,13 @@ static void on_managed_games_recover(void *widget,void *data){
  * No launch-mode setting, Wolf UI handoff, or managed SSH fallback. */
 static GSubprocess *direct_steam_process=NULL;
 static gboolean direct_steam_checking=FALSE;
+static gboolean direct_steam_quitting=FALSE;
+static const char *direct_steam_quit_result=NULL;
+/* Remember the actual paired executable/host, even after Moonlight exits. */
+static char *direct_steam_last_host=NULL;
+static char *direct_steam_last_command=NULL;
+static gboolean direct_steam_last_flatpak=FALSE;
+static gboolean direct_steam_last_projector=FALSE;
 
 typedef struct {
  char *host;
@@ -1432,6 +1439,7 @@ typedef struct {
  gboolean flatpak[4];
  int count;
  gboolean projector;
+ gboolean known_pair;
 } DirectSteamLaunch;
 
 static void direct_steam_launch_free(gpointer data){
@@ -1479,9 +1487,7 @@ static gboolean direct_steam_projector(void){
 /* Check installed candidates off the GTK thread. Read-only listing must
  * succeed with the intended host before a stream is started. Never pair,
  * change host data, or retry a potentially successful stream launch here. */
-static void direct_steam_check(GTask *task,gpointer source,gpointer data,GCancellable *cancel){
- (void)source;(void)cancel;
- DirectSteamLaunch *launch=data;
+static int direct_steam_find_paired(DirectSteamLaunch *launch){
  for(int i=0;i<launch->count;i++){
   char *argv[10];
   int n=0;
@@ -1495,10 +1501,14 @@ static void direct_steam_check(GTask *task,gpointer source,gpointer data,GCancel
   argv[n++]="list";argv[n++]=launch->host;argv[n]=NULL;
   char output[16384];
   if(now_run(argv,output,sizeof output,12)==0 && strstr(output,"Steam")){
-   g_task_return_int(task,i);return;
+   return i;
   }
  }
- g_task_return_int(task,-1);
+ return -1;
+}
+static void direct_steam_check(GTask *task,gpointer source,gpointer data,GCancellable *cancel){
+ (void)source;(void)cancel;
+ g_task_return_int(task,direct_steam_find_paired(data));
 }
 
 static void direct_steam_exited(GObject *source,GAsyncResult *result,gpointer unused){
@@ -1507,6 +1517,16 @@ static void direct_steam_exited(GObject *source,GAsyncResult *result,gpointer un
  gboolean ok=g_subprocess_wait_check_finish(G_SUBPROCESS(source),result,&error);
  g_clear_error(&error);
  g_clear_object(&direct_steam_process);
+ if(direct_steam_quitting){
+  /* The quit request may still be in flight; never announce ready early. */
+  if(direct_steam_quit_result){
+   managed_games_message(direct_steam_quit_result);
+   direct_steam_quit_result=NULL;
+   direct_steam_quitting=FALSE;
+   direct_steam_checking=FALSE;
+  }
+  return;
+ }
  managed_games_message(ok?"MOONLIGHT CLOSED. READY TO PLAY":
   "MOONLIGHT EXITED WITH AN ERROR. CHECK HOST AND CLIENT");
 }
@@ -1556,22 +1576,27 @@ static void direct_steam_ready(GObject *source,GAsyncResult *result,gpointer unu
  if(!direct_steam_process){
   managed_games_message("COULD NOT START MOONLIGHT");return;
  }
+ g_free(direct_steam_last_host);
+ direct_steam_last_host=g_strdup(launch->host);
+ g_free(direct_steam_last_command);
+ direct_steam_last_command=g_strdup(launch->commands[i]);
+ direct_steam_last_flatpak=launch->flatpak[i];
+ direct_steam_last_projector=launch->projector;
  managed_games_message("OPENING STEAM IN MOONLIGHT...");
  g_subprocess_wait_check_async(direct_steam_process,NULL,direct_steam_exited,NULL);
 }
 
-static void launch_steam(void){
- if(!now_valid_host(cfg[0])){
-  managed_games_message("SET SERVER IN SETTINGS");return;
- }
- if(direct_steam_checking || direct_steam_process || managed_games.running ||
-    managed_games.playing || managed_games.observing || managed_games.reconcile_id ||
-    managed_games.finished_observed || managed_games.stream_process){
-  managed_games_message("GAMES SESSION ALREADY IN PROGRESS");return;
- }
+static DirectSteamLaunch *direct_steam_candidates(const char *host,gboolean prefer_previous){
  DirectSteamLaunch *launch=g_new0(DirectSteamLaunch,1);
- launch->host=g_strdup(cfg[0]);
+ launch->host=g_strdup(host);
  launch->projector=direct_steam_projector();
+ if(prefer_previous && direct_steam_last_command &&
+    !g_strcmp0(host,direct_steam_last_host)){
+  launch->projector=direct_steam_last_projector;
+  direct_steam_add(launch,direct_steam_last_command,direct_steam_last_flatpak);
+  launch->known_pair=TRUE;
+  return launch;
+ }
  char *native=g_find_program_in_path("moonlight");
  const char *snap=access("/snap/bin/moonlight",X_OK)==0?"/snap/bin/moonlight":NULL;
  const char *portable=find_appimage();
@@ -1584,6 +1609,19 @@ static void launch_steam(void){
  if(flatpak && flatpak_has("com.moonlight_stream.Moonlight"))
   direct_steam_add(launch,flatpak,TRUE);
  g_free(native);g_free(flatpak);
+ return launch;
+}
+
+static void launch_steam(void){
+ if(!now_valid_host(cfg[0])){
+  managed_games_message("SET SERVER IN SETTINGS");return;
+ }
+ if(direct_steam_checking || direct_steam_process || managed_games.running ||
+    managed_games.playing || managed_games.observing || managed_games.reconcile_id ||
+    managed_games.finished_observed || managed_games.stream_process){
+  managed_games_message("GAMES SESSION ALREADY IN PROGRESS");return;
+ }
+ DirectSteamLaunch *launch=direct_steam_candidates(cfg[0],FALSE);
  if(!launch->count){
   direct_steam_launch_free(launch);
   on_games_setup(NULL,NULL);return;
@@ -1596,6 +1634,93 @@ static void launch_steam(void){
  g_object_unref(task);
 }
 static void on_play_steam(GtkWidget*w,gpointer data){(void)w;(void)data;launch_steam();}
+
+/* A GameStream quit is a host-app cancellation, not merely closing the
+ * video client. Reuse the exact paired client when known; after restart,
+ * probe installed clients read-only and make at most ONE quit request.
+ * Do not assume a zero exit status proves host shutdown: some Moonlight
+ * releases also exit zero when the user dismisses an error dialog. */
+static void direct_steam_quit(GTask *task,gpointer source,gpointer data,GCancellable *cancel){
+ (void)source;(void)cancel;
+ DirectSteamLaunch *launch=data;
+ int i=launch->known_pair?0:direct_steam_find_paired(launch);
+ if(i<0 || i>=launch->count){g_task_return_int(task,-2);return;}
+ char *argv[10];
+ int n=0;
+ if(launch->projector){
+  argv[n++]="env";argv[n++]="QT_QPA_PLATFORM=xcb";argv[n++]="SDL_VIDEODRIVER=x11";
+ }
+ argv[n++]=launch->commands[i];
+ if(launch->flatpak[i]){
+  argv[n++]="run";argv[n++]="com.moonlight_stream.Moonlight";
+ }
+ argv[n++]="quit";argv[n++]=launch->host;argv[n]=NULL;
+ /* Bounded wait outside GTK. No second mutating request after timeout. */
+ int rc=now_run(argv,NULL,0,35);
+ g_task_return_int(task,rc==0?0:-1);
+}
+static void direct_steam_quit_done(GObject *source,GAsyncResult *result,gpointer unused){
+ (void)source;(void)unused;
+ DirectSteamLaunch *launch=g_task_get_task_data(G_TASK(result));
+ int rc=g_task_propagate_int(G_TASK(result),NULL);
+ const char *message=rc==0?
+  "QUIT COMMAND FINISHED. TRY PLAY STEAM; HOST STOP NOT INDEPENDENTLY VERIFIED":
+  rc==-2?"NO PAIRED MOONLIGHT CLIENT FOUND. NO QUIT SENT":
+  "HOST QUIT UNCONFIRMED. CHECK GAMES SETTINGS BEFORE RETRY";
+ /* A frozen client can remain alive after Wolf accepts cancellation.
+  * Kill ONLY the process owned by this Bruiser instance, never a broad
+  * process-name match. Keep Play blocked until its wait callback runs. */
+ if(rc!=-2 && direct_steam_process &&
+    !g_strcmp0(launch->host,direct_steam_last_host)){
+  direct_steam_quit_result=message;
+  g_subprocess_force_exit(direct_steam_process);
+  return;
+ }
+ direct_steam_quitting=FALSE;
+ direct_steam_checking=FALSE;
+ managed_games_message(message);
+}
+static void on_kill_wolf_stream(GtkWidget *widget,gpointer data){
+ (void)widget;(void)data;
+ if(direct_steam_checking || managed_games.running){
+  managed_games_message("GAMES REQUEST IN PROGRESS. RETRY WHEN FINISHED");
+  return;
+ }
+ if(managed_games.playing || managed_games.stream_process){
+  on_managed_games_stop(NULL,NULL);
+  return;
+ }
+ const char *host=direct_steam_process && direct_steam_last_host?
+  direct_steam_last_host:cfg[0];
+ if(!now_valid_host(host)){
+  managed_games_message("SET SERVER IN SETTINGS");return;
+ }
+ DirectSteamLaunch *launch=direct_steam_candidates(host,TRUE);
+ if(!launch->count){
+  direct_steam_launch_free(launch);
+  managed_games_message("INSTALL OR CONNECT MOONLIGHT FIRST");return;
+ }
+ direct_steam_checking=TRUE;
+ GtkWidget *dialog=gtk_message_dialog_new(GTK_WINDOW(win),GTK_DIALOG_MODAL,
+  GTK_MESSAGE_WARNING,GTK_BUTTONS_NONE,"Kill Wolf stream?");
+ gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),
+  "Quit the running app for this paired Moonlight device on %s. "
+  "Unsaved game progress may be lost. Other server services will stay on.",launch->host);
+ gtk_dialog_add_buttons(GTK_DIALOG(dialog),"Cancel",GTK_RESPONSE_CANCEL,
+                        "Kill Wolf Stream",GTK_RESPONSE_OK,NULL);
+ gtk_dialog_set_default_response(GTK_DIALOG(dialog),GTK_RESPONSE_CANCEL);
+ int response=gtk_dialog_run(GTK_DIALOG(dialog));
+ gtk_widget_destroy(dialog);
+ if(response!=GTK_RESPONSE_OK){
+  direct_steam_checking=FALSE;direct_steam_launch_free(launch);return;
+ }
+ direct_steam_quitting=TRUE;
+ managed_games_message("STOPPING WOLF STREAM...");
+ GTask *task=g_task_new(NULL,NULL,direct_steam_quit_done,NULL);
+ g_task_set_task_data(task,launch,direct_steam_launch_free);
+ g_task_run_in_thread(task,direct_steam_quit);
+ g_object_unref(task);
+}
 static void open_games_settings(GtkWidget*w,gpointer data){
  (void)w;(void)data;
  on_settings(NULL,NULL);
@@ -3518,7 +3643,7 @@ int main(int argc,char**argv) {
  gtk_container_add(GTK_CONTAINER(dash_scroll),shell);
  gtk_stack_add_named(GTK_STACK(main_pages),dash_scroll,"dashboard");
  GtkWidget*games_page=now_games_page_new(G_CALLBACK(on_play_steam),
-  G_CALLBACK(open_games_settings),&games_page_status);
+  G_CALLBACK(open_games_settings),&games_page_status,G_CALLBACK(on_kill_wolf_stream));
  gtk_stack_add_named(GTK_STACK(main_pages),games_page,"games");
  gtk_widget_show_all(games_page);
  GtkWidget*downloads_page=now_downloads_page();

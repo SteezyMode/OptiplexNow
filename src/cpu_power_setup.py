@@ -4,6 +4,7 @@ The remote root action requires existing sudo authority, optionally with one
 graphical password prompt. No generic passwordless sudo rule is created.
 """
 import base64
+import re
 from pathlib import Path
 import shlex
 import subprocess
@@ -71,7 +72,7 @@ def provision():
     else:
         high = 65 if re.search(r"\bi7-9700\b(?![A-Za-z0-9])", model) else min(350, current)
         low = min(20, high - 1)
-        burst = min(350, max(high, min(current_burst, high + 10)))
+        burst = 75 if high == 65 and re.search(r"\bi7-9700\b(?![A-Za-z0-9])", model) else min(350, max(high, min(current_burst, high + 10)))
         if not 10 <= low < high <= burst:
             raise ValueError("Unsupported power range")
         atomic(config, json.dumps(dict(min_w=low,max_w=high,max_burst_w=burst)).encode(), 0o644)
@@ -108,7 +109,8 @@ except Exception as exc:
 
 def provision(host, user, password=None, *, runner=subprocess.run):
     """Return ready, needs_password, or raise. Never retry a failed root action."""
-    from pathlib import Path
+    if not re.fullmatch(r"[a-z_][a-z0-9_-]{0,31}", user, re.I) or not host or host.startswith("-"):
+        raise ValueError("Invalid owner server")
     files = Path(__file__).resolve().parent
     args = ["/usr/bin/python3", "-I", "-c", ROOT_SCRIPT, user]
     for name in ("bruiser-cpu-power", "bruiser-cpu-power.service"):
@@ -122,6 +124,10 @@ def provision(host, user, password=None, *, runner=subprocess.run):
            "-o", "ConnectTimeout=5", "-o", "ClearAllForwardings=yes",
            "-T", "-l", user, host]
     if password is None:
+        identity = runner(ssh + ["id -un"], stdin=subprocess.DEVNULL,
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=10)
+        if identity.returncode or identity.stdout.strip() != user.encode():
+            raise RuntimeError("Owner SSH connection unavailable")
         probe = runner(ssh + ["sudo -n -l /usr/bin/python3"],
                        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                        stderr=subprocess.DEVNULL, timeout=10)

@@ -21,12 +21,12 @@ WIZARD_SOURCE = (ROOT / "src" / "wizard_services.c").read_text()
 class OptionalServiceTests(unittest.TestCase):
     def test_service_tiles_have_a_single_home(self):
         self.assertIn("static GtkWidget *tiles[9]", SOURCE)
-        self.assertIn('gtk_expander_new("ADDITIONAL SERVICES")', SOURCE)
-        self.assertIn("gtk_grid_attach(GTK_GRID(chosen?grid:extras_grid),tiles[i]", SOURCE)
-        self.assertIn("unsigned featured=featured_mask();int primary=0,other=0;", SOURCE)
+        self.assertNotIn('gtk_expander_new("ADDITIONAL SERVICES")', SOURCE)
+        self.assertIn("gtk_grid_attach(GTK_GRID(grid),tiles[i]", SOURCE)
+        self.assertIn("int pos=primary++;", SOURCE)
         self.assertIn("for(int i=0;i<8;i++){tiles[i]=button(names[i]", SOURCE)
 
-    def test_primary_and_tray_are_independently_selected(self):
+    def test_unified_tray_preserves_legacy_preferences(self):
         # The actual order, mask, persistence and label behaviors are tested
         # by compiled tests/test_tray_prefs.c, including malformed input.
         self.assertIn("#define NOW_TRAY_DEFAULT_MASK 255u", TRAY_HEADER)
@@ -36,11 +36,14 @@ class OptionalServiceTests(unittest.TestCase):
         self.assertIn("now_tray_order_save(draft->order)", PERSISTENCE)
         self.assertIn("now_tray_desktop_caption_save(draft->desktop_caption)", PERSISTENCE)
         # Checkbox widgets now live in the long-lived in-window Settings form.
-        self.assertIn("GtkWidget *fields[8], *diskentry, *combo, *featured_checks[8], *tray_checks[8];", SETTINGS_HEADER)
-        self.assertIn("draft->featured_selected[i] = gtk_toggle_button_get_active(", SETTINGS)
+        self.assertIn("GtkWidget *fields[8], *diskentry, *combo, *tray_checks[NOW_TRAY_ORDER_COUNT];", SETTINGS_HEADER)
+        self.assertIn("draft->featured_selected[i] = !!(form->featured_mask & (1u<<i));", SETTINGS)
         self.assertIn("draft->tray_selected[i] = gtk_toggle_button_get_active(", SETTINGS)
-        self.assertIn('const char*head_names[]={"SERVICE","PRIMARY","TRAY","MOVE"};', SETTINGS)
-        self.assertIn("GTK_TOGGLE_BUTTON(form->featured_checks[i])", SETTINGS)
+        self.assertIn('const char*head_names[]={"SERVICE","TRAY","MOVE"};', SETTINGS)
+        self.assertNotIn("featured_checks", SETTINGS_HEADER)
+        self.assertIn("form->tray_checks[NOW_TRAY_ASSISTANT]", SETTINGS)
+        self.assertIn("NOW_TRAY_ORDER_COUNT", TRAY_HEADER)
+        self.assertIn('"Open WebUI"', TRAY_SOURCE)
         self.assertIn("GTK_TOGGLE_BUTTON(form->tray_checks[i])", SETTINGS)
         self.assertIn("snprintf(values[FEATURED_MASK_SETTING], CONFIG_VALUE_SIZE", PERSISTENCE)
         self.assertIn("snprintf(values[TRAY_MASK_SETTING], CONFIG_VALUE_SIZE", PERSISTENCE)

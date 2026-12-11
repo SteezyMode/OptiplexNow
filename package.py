@@ -66,7 +66,7 @@ shutil.copy2(root/'src/moonlight-auto-pair.py',pkg/'usr/lib/optiplex-now/moonlig
 # Host enrollment and authorization remain explicit owner actions.
 # Client-side owner GPU power window, with host-local LACT bridge streamed over
 # existing owner-admin SSH. Installing the .deb makes no changes to the host.
-for name in ('gpu-power-ui.py', 'gpu_power_host.py', 'cpu-power-ui.py'):
+for name in ('gpu-power-ui.py', 'gpu_power_host.py', 'cpu-power-ui.py', 'cpu_power_setup.py'):
  shutil.copy2(root/'src'/name, pkg/'usr/lib/optiplex-now'/name)
  (pkg/'usr/lib/optiplex-now'/name).chmod(0o755)
 # CPU power helper is shipped inert, installed to a privileged path only

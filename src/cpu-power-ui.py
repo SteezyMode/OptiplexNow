@@ -53,6 +53,7 @@ class PowerWindow:
         self.host, self.user = host, user
         self.busy = self.closed = self.dirty = self.updating = False
         self.bounds = None
+        self.pending = None
         self.window = Gtk.Window(title="Bruiser | Host CPU")
         self.window.set_default_size(440, 425)
         self.window.connect("destroy", self.destroy)
@@ -121,11 +122,11 @@ class PowerWindow:
             self.work()
 
     def preset(self, _, index):
-        if self.bounds is None or self.busy:
+        if self.bounds is None:
             return
         lo, hi = self.bounds
         # For the verified 20–65 W host: 25 / 45 / 65 W.
-        w = (min(hi, lo + 5), round((lo + hi) / 2 / 5) * 5, hi)[index]
+        w = (min(hi, lo + 5), round((lo + (hi - lo) * 0.55) / 5) * 5, hi)[index]
         self.work(max(lo, min(hi, w)), self.turbo.get_active())
 
     def apply_clicked(self, *_):
@@ -133,7 +134,11 @@ class PowerWindow:
             self.work(int(self.slider.get_value()), self.turbo.get_active())
 
     def work(self, value=None, turbo=None):
-        if self.busy or self.closed:
+        if self.closed:
+            return
+        if self.busy:
+            if value is not None:
+                self.pending = (value, turbo)
             return
         self.busy = True
         # Background telemetry does not disable an in-progress slider gesture.
@@ -156,6 +161,7 @@ class PowerWindow:
         if error:
             self.bounds = None
             self.dirty = False
+            self.pending = None
             self.status.set_text(error)
             self.controls()
             return False
@@ -177,6 +183,9 @@ class PowerWindow:
         self.status.set_text("Limit confirmed." if value is not None else
                              "Select a preset or an exact cap.")
         self.controls()
+        if self.pending is not None:
+            pending, self.pending = self.pending, None
+            self.work(*pending)
         return False
 
 

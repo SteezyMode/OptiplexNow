@@ -91,7 +91,7 @@ class PowerWindow:
         refresh = Gtk.Button(label="REFRESH / DISCARD UNAPPLIED CHANGES")
         refresh.connect("clicked", self.refresh)
         area.pack_start(refresh, False, False, 0)
-        label("The CPU manages frequency automatically. Burst limit is managed with the sustained cap. Changes are live; reboot persistence is not enabled.")
+        label("The CPU manages frequency automatically. Burst limit is managed with the sustained cap. Applied settings are saved for boot restoration when the host service is enabled.")
         self.window.show_all()
         self.work()
         GLib.timeout_add_seconds(3, self.poll)
@@ -180,7 +180,7 @@ class PowerWindow:
             self.slider.set_value(s["limit_w"])
             self.turbo.set_active(s["turbo"])
             self.updating = False
-        self.status.set_text("Limit confirmed." if value is not None else
+        self.status.set_text("Limit confirmed and saved." if value is not None else
                              "Select a preset or an exact cap.")
         self.controls()
         if self.pending is not None:

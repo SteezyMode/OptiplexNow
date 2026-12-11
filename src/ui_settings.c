@@ -94,7 +94,7 @@ static void tray_order_move(GtkWidget *button,gpointer direction_ptr){
  int from=gtk_list_box_row_get_index(GTK_LIST_BOX_ROW(row));
  int delta=GPOINTER_TO_INT(direction_ptr);
  int to=from+delta;
- if(to<0 || to>=8)return;
+ if(to<0 || to>=NOW_TRAY_ORDER_COUNT)return;
  g_object_ref(row);
  gtk_container_remove(GTK_CONTAINER(list),row);
  gtk_list_box_insert(list,row,to);
@@ -105,12 +105,13 @@ void now_settings_collect(const NowSettingsForm *form, NowSettingsDraft *draft)
 {
     if (!form || !draft) return;
     memset(draft, 0, sizeof *draft);
-    for (int i = 0; i < 8; ++i) {
+    for (int i = 0; i < NOW_TRAY_ACTIONS; ++i) {
         draft->fields[i] = gtk_entry_get_text(GTK_ENTRY(form->fields[i]));
         draft->tray_selected[i] = gtk_toggle_button_get_active(
             GTK_TOGGLE_BUTTON(form->tray_checks[i]));
-        draft->featured_selected[i] = gtk_toggle_button_get_active(
-            GTK_TOGGLE_BUTTON(form->featured_checks[i]));
+        draft->featured_selected[i] = !!(form->featured_mask & (1u << i));
+    }
+    for (int i = 0; i < NOW_TRAY_ORDER_COUNT; ++i) {
         GtkListBoxRow *row = gtk_list_box_get_row_at_index(
             GTK_LIST_BOX(form->order_list), i);
         draft->order[i] = row ?
@@ -128,7 +129,7 @@ void now_settings_collect(const NowSettingsForm *form, NowSettingsDraft *draft)
         GTK_TOGGLE_BUTTON(form->login_tray_toggle));
     draft->gpu_power_enabled = gtk_toggle_button_get_active(
         GTK_TOGGLE_BUTTON(form->gpu_power_toggle));
-    draft->assistant_tray_enabled = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(form->assistant_tray_toggle));
+    draft->assistant_tray_enabled = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(form->tray_checks[NOW_TRAY_ASSISTANT]));
 }
 
 /* Enable the detailed control only after the user explicitly opts in. */
@@ -293,26 +294,24 @@ GtkWidget *now_settings_build(GtkWidget *main_pages, GtkWidget *parent,
  gtk_entry_set_text(GTK_ENTRY(desktop_caption_entry),desktop_label);
  add(col,desktop_caption_entry,0);
  add(col,label("SHORTCUTS","modalheading"),0);
- add(col,label("Featured services appear above; the rest stay in Additional Services. Tray is independent.","helper"),0);
- GtkWidget **featured_checks=form->featured_checks,**tray_checks=form->tray_checks;
+ add(col,label("Choose which services appear in the system tray and their order.","helper"),0);
+ form->featured_mask=featured_mask; /* Retain legacy config on save. */
  GtkWidget*order_list=gtk_list_box_new();
  gtk_list_box_set_selection_mode(GTK_LIST_BOX(order_list),GTK_SELECTION_NONE);
  gtk_widget_set_name(order_list,"trayorder");
- int current_order[8];now_tray_order_load(current_order);
+ int current_order[NOW_TRAY_ORDER_COUNT];now_tray_order_load(current_order);
  GtkWidget*headers=gtk_grid_new();
  gtk_grid_set_column_spacing(GTK_GRID(headers),12);
- const char*head_names[]={"SERVICE","PRIMARY","TRAY","MOVE"};
- int widths[]={128,72,52,84};
- for(int h=0;h<4;h++){
+ const char*head_names[]={"SERVICE","TRAY","MOVE"};
+ int widths[]={128,52,84};
+ for(int h=0;h<3;h++){
   GtkWidget*heading=label(head_names[h],"storagehead");
   gtk_widget_set_size_request(heading,widths[h],-1);
   gtk_label_set_xalign(GTK_LABEL(heading),h==0?0.0f:0.5f);
   gtk_grid_attach(GTK_GRID(headers),heading,h,0,1,1);
  }
  add(col,headers,0);
-
- unsigned fm=featured_mask,tm=tray_mask;
- for(int n=0;n<8;n++){
+ for(int n=0;n<NOW_TRAY_ORDER_COUNT;n++){
    int i=current_order[n];
    GtkWidget*row=gtk_list_box_row_new();
    g_object_set_data(G_OBJECT(row),"service-id",GINT_TO_POINTER(i+1));
@@ -323,18 +322,13 @@ GtkWidget *now_settings_build(GtkWidget *main_pages, GtkWidget *parent,
    gtk_widget_set_size_request(name,128,-1);
    gtk_label_set_xalign(GTK_LABEL(name),0);
    gtk_grid_attach(GTK_GRID(line),name,0,0,1,1);
-   featured_checks[i]=gtk_check_button_new();
-   tray_checks[i]=gtk_check_button_new();
-   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(featured_checks[i]),(fm&(1u<<i))!=0);
-   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(tray_checks[i]),(tm&(1u<<i))!=0);
-   GtkWidget*primary_box=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,0);
+   form->tray_checks[i]=gtk_check_button_new();
+   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(form->tray_checks[i]),
+       i==NOW_TRAY_ASSISTANT ? now_ui_state_assistant_tray_enabled() : !!(tray_mask&(1u<<i)));
    GtkWidget*tray_box=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,0);
-   gtk_widget_set_size_request(primary_box,72,-1);
    gtk_widget_set_size_request(tray_box,52,-1);
-   gtk_box_pack_start(GTK_BOX(primary_box),featured_checks[i],TRUE,FALSE,0);
-   gtk_box_pack_start(GTK_BOX(tray_box),tray_checks[i],TRUE,FALSE,0);
-   gtk_grid_attach(GTK_GRID(line),primary_box,1,0,1,1);
-   gtk_grid_attach(GTK_GRID(line),tray_box,2,0,1,1);
+   gtk_box_pack_start(GTK_BOX(tray_box),form->tray_checks[i],TRUE,FALSE,0);
+   gtk_grid_attach(GTK_GRID(line),tray_box,1,0,1,1);
    GtkWidget*arrows=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,3);
    gtk_widget_set_size_request(arrows,84,-1);
    gtk_box_set_homogeneous(GTK_BOX(arrows),TRUE);
@@ -342,13 +336,10 @@ GtkWidget *now_settings_build(GtkWidget *main_pages, GtkWidget *parent,
    g_signal_connect(up,"clicked",G_CALLBACK(tray_order_move),GINT_TO_POINTER(-1));
    g_signal_connect(down,"clicked",G_CALLBACK(tray_order_move),GINT_TO_POINTER(1));
    add(arrows,up,0);add(arrows,down,0);
-   gtk_grid_attach(GTK_GRID(line),arrows,3,0,1,1);
+   gtk_grid_attach(GTK_GRID(line),arrows,2,0,1,1);
    gtk_list_box_insert(GTK_LIST_BOX(order_list),row,-1);
  }
  add(col,order_list,0);
- form->assistant_tray_toggle=gtk_check_button_new_with_label("SHOW ASSISTANT IN TRAY");
- gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(form->assistant_tray_toggle),now_ui_state_assistant_tray_enabled());
- add(col,form->assistant_tray_toggle,0);
  col=connection;
  GtkWidget*maintenance=gtk_expander_new("BACKUP & MAINTENANCE");
  GtkWidget*maintenance_box=gtk_box_new(GTK_ORIENTATION_VERTICAL,10);

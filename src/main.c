@@ -2736,6 +2736,9 @@ static void on_gpu_power_settings(GtkWidget *widget, gpointer data){
  static GtkWidget *dashboard_metric_shortcut(GtkWidget *top,GtkWidget *bottom,const char *tip,GCallback callback){
   GtkWidget *target=gtk_button_new();
   gtk_widget_set_name(target,"metric-group");
+  /* Pointer activation must not leave a focus outline behind a child window.
+   * Keep keyboard focus/navigation available. */
+  gtk_widget_set_focus_on_click(target,FALSE);
   gtk_widget_set_tooltip_text(target,tip);
   gtk_widget_set_hexpand(target,TRUE);
   gtk_widget_set_vexpand(target,TRUE);

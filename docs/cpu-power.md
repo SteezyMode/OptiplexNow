@@ -2,37 +2,26 @@
 
 The package includes a GPU-style CPU control window and an inert privileged helper.
 No install/upgrade action changes power limits, authorizes SSH keys, installs sudo
-policy, or starts a service. The dashboard displays live package watts / sustained
-cap only when the host administrator has explicitly installed and authorized the
+policy, or starts a service. The dashboard displays configured sustained cap / supported maximum only when the host administrator has explicitly installed and authorized the
 helper. Other hosts retain normal CPU temperature and utilization. System Info
 remains available in Settings.
 
-On the verified i7-9700 OptiPlex, after installing a reviewed test package on the
-host, the local administrator can explicitly enable the helper:
+On an already paired owner client, open the CPU dashboard shortcut. If the
+host helper is absent or outdated, the client verifies the existing SSH login
+and provisions the packaged root-owned helper, narrowly scoped sudo policy,
+and boot restoration service. If the existing host sudo policy requires a
+password, a single GTK administrator prompt authorizes this initial operation.
+The password is sent over SSH stdin, never saved or included in arguments.
+No separate terminal or host package installation is required. Provisioning
+does not change the current cap or restart media, gaming or VPN services.
+An unsuccessful setup exposes a retry button rather than repeatedly prompting.
+The owner must explicitly apply a setting before it is saved for reboot.
 
-```sh
-sudo install -o root -g root -m 0755 /usr/lib/optiplex-now/bruiser-cpu-power /usr/local/sbin/bruiser-cpu-power
-printf '%s\n' '{"min_w":20,"max_w":65,"max_burst_w":75}' | sudo tee /etc/bruiser-cpu-power.json >/dev/null
-sudo chown root:root /etc/bruiser-cpu-power.json
-sudo chmod 0644 /etc/bruiser-cpu-power.json
-sudo install -d -o root -g root -m 0700 /var/lib/bruiser-cpu-power
-sudo install -o root -g root -m 0644 /usr/lib/optiplex-now/bruiser-cpu-power.service /etc/systemd/system/bruiser-cpu-power.service
-sudo systemctl daemon-reload
-sudo systemctl enable bruiser-cpu-power.service
-sudo visudo -f /etc/sudoers.d/bruiser-cpu-power
-```
-
-For this specific owner account, the sudoers file contains only:
-
-```sudoers
-optiplex ALL=(root) NOPASSWD: /usr/local/sbin/bruiser-cpu-power
-```
-
-The helper validates its complete argument list and uses fixed sysfs paths; it
-does not execute commands or accept arbitrary paths. Do not authorize Python,
-a shell, a client-writable file, or a restricted Games SSH credential. Select
-bounds appropriate for the actual host; the example is not universal. Verify
-with `sudo -n /usr/local/sbin/bruiser-cpu-power status` as the owner account.
+The i7-9700 profile permits 20–65 W sustained, with a maximum burst allowance
+of 75 W; existing administrator bounds are retained. Other supported Intel
+hosts use conservative bounds from the currently reported sustained limit.
+The helper validates its complete argument list and uses fixed sysfs paths;
+it does not authorize arbitrary commands or a restricted Games credential.
 
 Power Saver/Balanced/Performance correspond to 25/45/65 W with those bounds.
 Turbo is independent; burst cap is sustained +10 W, bounded by the configured

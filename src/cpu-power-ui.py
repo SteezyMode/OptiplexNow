@@ -10,6 +10,7 @@ import threading
 import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import GLib, Gtk
+from cpu_power_setup import provision
 
 
 def valid_target(host, user):
@@ -45,6 +46,8 @@ def invoke(host, user, value=None, turbo=None):
             or type(s.get("turbo")) is not bool
             or not isinstance(s.get("limit_w"), (int, float))):
         raise ValueError("Invalid CPU host response")
+    if s.get("api_version") != 2:
+        raise RuntimeError("CPU helper upgrade required")
     return s
 
 
@@ -54,6 +57,7 @@ class PowerWindow:
         self.busy = self.closed = self.dirty = self.updating = False
         self.bounds = None
         self.pending = None
+        self.setup_attempted = False
         self.window = Gtk.Window(title="Bruiser | Host CPU")
         self.window.set_default_size(440, 425)
         self.window.connect("destroy", self.destroy)
@@ -92,7 +96,11 @@ class PowerWindow:
         refresh.connect("clicked", self.refresh)
         area.pack_start(refresh, False, False, 0)
         label("The CPU manages frequency automatically. Burst limit is managed with the sustained cap. Applied settings are saved for boot restoration when the host service is enabled.")
+        self.setup = Gtk.Button(label="ENABLE / REPAIR CPU CONTROLS")
+        self.setup.connect("clicked", self.start_setup)
+        area.pack_start(self.setup, False, False, 0)
         self.window.show_all()
+        self.setup.hide()
         self.work()
         GLib.timeout_add_seconds(3, self.poll)
 
@@ -112,7 +120,7 @@ class PowerWindow:
     def poll(self):
         if self.closed:
             return False
-        if not self.busy:
+        if not self.busy and self.bounds is not None:
             self.work()
         return True
 
@@ -120,6 +128,62 @@ class PowerWindow:
         if not self.busy:
             self.dirty = False
             self.work()
+
+    def start_setup(self, *_):
+        if self.busy or self.closed:
+            return
+        self.setup_attempted = True
+        self.busy = True
+        self.controls()
+        self.setup.hide()
+        self.status.set_text("Checking host administrator access…")
+        self.setup_worker(None)
+
+    def setup_worker(self, password):
+        def run():
+            try:
+                result, error = provision(self.host, self.user, password), None
+            except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as exc:
+                result, error = None, str(exc)
+            GLib.idle_add(self.setup_finished, result, error)
+        threading.Thread(target=run, daemon=True).start()
+
+    def setup_finished(self, result, error):
+        if self.closed:
+            return False
+        if result == "needs_password":
+            dialog = Gtk.Dialog(title="Enable host CPU controls", transient_for=self.window,
+                                modal=True)
+            dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
+            dialog.add_button("Enable", Gtk.ResponseType.OK)
+            dialog.set_default_response(Gtk.ResponseType.OK)
+            area = dialog.get_content_area()
+            label = Gtk.Label(label="One-time administrator password for the OptiPlex. "
+                                    "Bruiser will remember the permission, not the password.")
+            label.set_line_wrap(True)
+            area.pack_start(label, False, False, 8)
+            entry = Gtk.Entry()
+            entry.set_visibility(False)
+            entry.set_activates_default(True)
+            area.pack_start(entry, False, False, 8)
+            dialog.show_all()
+            approved = dialog.run() == Gtk.ResponseType.OK
+            password = entry.get_text() if approved else None
+            entry.set_text("")
+            dialog.destroy()
+            if approved and password:
+                self.setup_worker(password)
+                return False
+            error = "CPU setup canceled."
+        self.busy = False
+        if result == "ready":
+            self.status.set_text("Host controls enabled. Reading power settings…")
+            self.work()
+        else:
+            self.status.set_text(error or "Host CPU setup unavailable.")
+            self.setup.show()
+            self.controls()
+        return False
 
     def preset(self, _, index):
         if self.bounds is None:
@@ -164,7 +228,11 @@ class PowerWindow:
             self.pending = None
             self.status.set_text(error)
             self.controls()
+            self.setup.show()
+            if value is None and not self.setup_attempted:
+                self.start_setup()
             return False
+        self.setup.hide()
         self.bounds = (s["min_w"], s["max_w"])
         self.telemetry.set_text(
             f'{s.get("model", "CPU")}\n'

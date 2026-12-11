@@ -21,7 +21,7 @@ class CombinedGamesUITests(unittest.TestCase):
         self.assertIn('gtk_stack_add_named(GTK_STACK(main_pages),settings_view,"settings");', SETTINGS)
         self.assertIn('gtk_stack_add_named(GTK_STACK(main_pages),software_scroll,"software");', SOURCE)
         self.assertIn('GtkWidget*games_page=now_games_page_new(G_CALLBACK(on_play_steam),', SOURCE)
-        self.assertIn('G_CALLBACK(open_games_settings),&games_page_status);', SOURCE)
+        self.assertIn('G_CALLBACK(open_games_settings),&games_page_status,G_CALLBACK(on_kill_wolf_stream));', SOURCE)
         self.assertIn('if(!stop && !status_only)on_owner_enrollment(NULL,NULL);', SOURCE)
         self.assertIn('src/ui_games.c', MAKE)
         launch = SOURCE.split('static void launch_steam(void){', 1)[1].split('static void on_play_steam', 1)[0]
@@ -47,12 +47,14 @@ class CombinedGamesUITests(unittest.TestCase):
     def test_direct_steam_detects_paired_client_without_launch_profiles(self):
         launch = SOURCE.split('static void launch_steam(void){', 1)[1].split('static void on_play_steam', 1)[0]
         self.assertIn('direct_steam_checking || direct_steam_process', launch)
-        self.assertIn('g_find_program_in_path("moonlight")', launch)
-        self.assertIn('find_appimage()', launch)
-        self.assertIn('direct_steam_add(launch,flatpak,TRUE)', launch)
-        self.assertIn('direct_steam_add(launch,snap,FALSE)', launch)
+        candidates = SOURCE.split('static DirectSteamLaunch *direct_steam_candidates(', 1)[1].split('static void launch_steam', 1)[0]
+        self.assertIn('direct_steam_candidates(cfg[0],FALSE)', launch)
+        self.assertIn('g_find_program_in_path("moonlight")', candidates)
+        self.assertIn('find_appimage()', candidates)
+        self.assertIn('direct_steam_add(launch,flatpak,TRUE)', candidates)
+        self.assertIn('direct_steam_add(launch,snap,FALSE)', candidates)
         self.assertNotIn('STEAM LAUNCH PROFILE', SOURCE)
-        probe = SOURCE.split('static void direct_steam_check(', 1)[1].split('static void direct_steam_exited', 1)[0]
+        probe = SOURCE.split('static int direct_steam_find_paired(', 1)[1].split('static void direct_steam_exited', 1)[0]
         self.assertIn('argv[n++]="list"', probe)
         self.assertIn('now_run(argv,output,sizeof output,12)==0', probe)
         self.assertIn('strstr(output,"Steam")', probe)
@@ -70,6 +72,25 @@ class CombinedGamesUITests(unittest.TestCase):
                      '"--video-codec","H.264"', '"--video-decoder","hardware"',
                      '"--display-mode","borderless"'):
             self.assertIn(flag, direct)
+
+    def test_kill_wolf_stream_reuses_paired_client_and_never_retries_quit(self):
+        view = (ROOT / "src/ui_games.c").read_text(encoding="utf-8")
+        self.assertIn('gtk_button_new_with_label("KILL WOLF STREAM")', view)
+        self.assertIn('g_signal_connect(kill,"clicked",on_kill,NULL)', view)
+        worker = SOURCE.split('static void direct_steam_quit(', 1)[1].split('static void direct_steam_quit_done', 1)[0]
+        self.assertIn('launch->known_pair?0:direct_steam_find_paired(launch)', worker)
+        self.assertIn('argv[n++]="quit";argv[n++]=launch->host', worker)
+        self.assertEqual(worker.count('now_run('), 1)
+        self.assertIn('now_run(argv,NULL,0,35)', worker)
+        self.assertNotIn('docker', worker)
+        controller = SOURCE.split('static void on_kill_wolf_stream(', 1)[1].split('static void open_games_settings', 1)[0]
+        self.assertIn('direct_steam_candidates(host,TRUE)', controller)
+        self.assertIn('gtk_dialog_set_default_response(GTK_DIALOG(dialog),GTK_RESPONSE_CANCEL)', controller)
+        self.assertIn('g_task_run_in_thread(task,direct_steam_quit)', controller)
+        done = SOURCE.split('static void direct_steam_quit_done(', 1)[1].split('static void on_kill_wolf_stream', 1)[0]
+        self.assertIn('HOST STOP NOT INDEPENDENTLY VERIFIED', done)
+        self.assertIn('g_subprocess_force_exit(direct_steam_process)', done)
+        self.assertIn('!g_strcmp0(launch->host,direct_steam_last_host)', done)
 
     def test_restricted_transport_compiled_and_tested(self):
         self.assertIn('src/games_flow.c', MAKE)

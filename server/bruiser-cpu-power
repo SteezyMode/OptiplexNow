@@ -1,0 +1,135 @@
+#!/usr/bin/python3 -I
+"""Privileged, fixed-purpose Intel package power controller.
+Install explicitly as root-owned /usr/local/sbin/bruiser-cpu-power.
+No arbitrary paths, shell execution, code loading, or voltage control.
+"""
+import fcntl
+import json
+import os
+from pathlib import Path
+import re
+import sys
+import time
+
+BASE = Path("/sys/class/powercap")
+PSTATE = Path("/sys/devices/system/cpu/intel_pstate")
+CONFIG = Path("/etc/bruiser-cpu-power.json")
+
+
+def read(p):
+    return int(p.read_text().strip())
+
+
+def package():
+    roots = [p for p in BASE.glob("intel-rapl:*")
+             if re.fullmatch(r"intel-rapl:\d+", p.name)
+             and (p / "name").read_text().strip().startswith("package-")]
+    if len(roots) != 1:
+        raise ValueError("Requires one Intel RAPL CPU package")
+    p = roots[0]
+    if ((p / "constraint_0_name").read_text().strip() != "long_term"
+            or (p / "constraint_1_name").read_text().strip() != "short_term"
+            or read(p / "enabled") != 1):
+        raise ValueError("Unsupported RAPL constraints")
+    if (PSTATE / "status").read_text().strip() != "active":
+        raise ValueError("Intel P-state not active")
+    return p
+
+
+def bounds():
+    c = json.loads(CONFIG.read_text())
+    low, high, burst = (c[k] for k in ("min_w", "max_w", "max_burst_w"))
+    if not all(type(v) is int for v in (low, high, burst)):
+        raise ValueError("Invalid administrator power bounds")
+    if not 10 <= low < high <= burst <= 350:
+        raise ValueError("Invalid administrator power bounds")
+    return low, high, burst
+
+
+def status(p, low, high, burst):
+    cap = read(p / "constraint_0_power_limit_uw") / 1e6
+    short = read(p / "constraint_1_power_limit_uw") / 1e6
+    a = read(p / "energy_uj")
+    t = time.monotonic()
+    time.sleep(0.35)
+    draw = ((read(p / "energy_uj") - a) % read(p / "max_energy_range_uj")
+            / (time.monotonic() - t) / 1e6)
+    info = Path("/proc/cpuinfo").read_text()
+    mhz = [float(v) for v in re.findall(r"^cpu MHz\s*:\s*([\d.]+)", info, re.M)]
+    temperatures = []
+    for h in Path("/sys/class/hwmon").glob("hwmon*"):
+        try:
+            if (h / "name").read_text().strip() != "coretemp":
+                continue
+            for label in h.glob("temp*_label"):
+                if label.read_text().strip().startswith("Package id"):
+                    temperatures.append(read(label.with_name(label.name.replace("_label", "_input"))) / 1000)
+        except OSError:
+            continue
+    model = re.search(r"^model name\s*:\s*(.+)", info, re.M)
+    return dict(success=True, model=model[1] if model else "Intel CPU",
+                draw_w=round(draw, 1), limit_w=cap, burst_w=short,
+                min_w=low, max_w=high, turbo=not read(PSTATE / "no_turbo"),
+                clock_mhz=round(sum(mhz) / len(mhz)) if mhz else None,
+                temp_c=max(temperatures) if temperatures else None)
+
+
+def set_limits(p, value, turbo, low, high, burst):
+    if not low <= value <= high or turbo not in (0, 1):
+        raise ValueError("Request outside administrator bounds")
+    sustained = p / "constraint_0_power_limit_uw"
+    short = p / "constraint_1_power_limit_uw"
+    boost = PSTATE / "no_turbo"
+    old = {f: read(f) for f in (sustained, short, boost)}
+    target = {sustained: value * 1000000,
+              short: min(burst, value + 10) * 1000000,
+              boost: 1 - turbo}
+    # Raise the burst allowance before raising sustained power; lower
+    # sustained power before lowering burst allowance.
+    order = (short, sustained, boost) if target[sustained] > old[sustained] else (sustained, short, boost)
+    changed = []
+    try:
+        for f in order:
+            if old[f] != target[f]:
+                changed.append(f)
+                f.write_text(str(target[f]))
+                if read(f) != target[f]:
+                    raise ValueError("Power setting readback mismatch")
+        if any(read(f) != target[f] for f in target):
+            raise ValueError("Final power setting readback mismatch")
+    except (OSError, ValueError):
+        for f in reversed(changed):
+            try:
+                f.write_text(str(old[f]))
+            except OSError:
+                pass
+        raise
+
+
+def main(argv):
+    if os.geteuid() != 0:
+        raise ValueError("Requires explicitly authorized host administrator")
+    if argv not in (["status"], ["dashboard"]):
+        if (len(argv) != 3 or argv[0] != "set"
+                or not re.fullmatch(r"[1-9]\d{0,2}", argv[1])
+                or argv[2] not in ("0", "1")):
+            raise ValueError("Invalid CPU power request")
+    p = package()
+    low, high, burst = bounds()
+    with open("/run/bruiser-cpu-power.lock", "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if argv[0] == "set":
+            set_limits(p, int(argv[1]), int(argv[2]), low, high, burst)
+        s = status(p, low, high, burst)
+    if argv == ["dashboard"]:
+        print(f'{s["draw_w"]:.0f}/{s["limit_w"]:g} W')
+    else:
+        print(json.dumps(s))
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1:])
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        print(str(exc), file=sys.stderr)
+        sys.exit(1)

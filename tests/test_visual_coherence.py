@@ -59,7 +59,7 @@ class VisualCoherenceTests(unittest.TestCase):
         self.assertIn('video_browser=button("OPEN VIDEO LIBRARY  ↗","tile")', MAIN)
         self.assertIn('gtk_widget_set_size_request(video_browser,-1,56);', MAIN)
         self.assertIn('dashboard_metric_shortcut(metric_gpu,metric_vram,"Open GPU power controls",G_CALLBACK(on_dashboard_gpu_pressed))', MAIN)
-        self.assertIn('dashboard_metric_shortcut(metric_cpu,metric_ram,"Open System Info",G_CALLBACK(on_dashboard_info_pressed))', MAIN)
+        self.assertIn('dashboard_metric_shortcut(metric_cpu,metric_ram,"Open CPU power controls",G_CALLBACK(on_dashboard_info_pressed))', MAIN)
         self.assertIn('int pcols=width>=560?3:2;', MAIN)
 
 

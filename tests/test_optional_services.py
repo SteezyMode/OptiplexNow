@@ -37,7 +37,7 @@ class OptionalServiceTests(unittest.TestCase):
         self.assertIn("now_tray_desktop_caption_save(draft->desktop_caption)", PERSISTENCE)
         # Checkbox widgets now live in the long-lived in-window Settings form.
         self.assertIn("GtkWidget *fields[8], *diskentry, *combo, *tray_checks[NOW_TRAY_ORDER_COUNT];", SETTINGS_HEADER)
-        self.assertIn("draft->featured_selected[i] = !!(form->featured_mask & (1u<<i));", SETTINGS)
+        self.assertIn("draft->featured_selected[i] = !!(form->featured_mask & (1u << i));", SETTINGS)
         self.assertIn("draft->tray_selected[i] = gtk_toggle_button_get_active(", SETTINGS)
         self.assertIn('const char*head_names[]={"SERVICE","TRAY","MOVE"};', SETTINGS)
         self.assertNotIn("featured_checks", SETTINGS_HEADER)

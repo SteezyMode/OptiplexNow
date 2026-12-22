@@ -142,6 +142,24 @@ class ServerStagingTests(unittest.TestCase):
         self.assertEqual(self.post(headers={"Origin": "https://bad.example"})[0], 403)
         self.assertEqual(self.staged, [])
 
+    def test_downloads_require_tailscale_owner_not_wolf_or_ssh_key(self):
+        path = "/v1/owner/downloads"
+        payload = {"version": 1, "action": "downloads_queue"}
+        with patch("tailnet_enrollment.os.geteuid", return_value=1000), \
+             patch("tailnet_enrollment.os.getuid", return_value=1000), \
+             patch("tailnet_enrollment._read_private_config",
+                   return_value={"enabled": True, "legacy_links_reviewed": True}), \
+             patch("owner_games_request.handle_download_request",
+                   return_value={"success": True, "service": "qbittorrent", "queue": []}) as download:
+            self.is_owner = False
+            self.assertEqual(self.post(payload, path=path)[0], 403)
+            download.assert_not_called()
+            self.is_owner = True
+            self.assertEqual(self.post(payload, path=path)[0], 200)
+            download.assert_called_once_with("downloads_queue", payload)
+            self.assertEqual(self.post({"version": 1, "action": "start"}, path=path)[0], 400)
+            download.assert_called_once()
+
     def test_payload_cannot_choose_owner_or_wolf_client(self):
         for payload in ({"version": 1, "public_key": "k", "client_id": "1001"},
                         {"version": 1, "public_key": "k", "owner_id": OWNER},

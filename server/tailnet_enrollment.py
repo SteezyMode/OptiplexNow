@@ -40,6 +40,8 @@ PAIR_PREPARE_ROUTE = "/v1/owner/wolf-pair/prepare"
 PROOF_ROUTE = "/v1/owner/enrollment/certificate-proof"
 MUSIC_ROUTE = "/v1/owner/music/access"
 CONNECTION_ROUTE = "/v1/owner/connection"
+DOWNLOADS_ROUTE = "/v1/owner/downloads"
+MAX_DOWNLOAD_REPLY = 262144
 MAX_BODY = 1024
 MAX_PROOF_BODY = 11000
 MAX_RESPONSE = 512
@@ -68,7 +70,8 @@ def make_handler(owner_user_id, state_dir, *, verify=verify_owner_peer,
 
         def _send(self, status, data):
             body = json.dumps(data, separators=(",", ":")).encode("ascii")
-            limit = 8192 if self.path == MUSIC_ROUTE else MAX_RESPONSE
+            limit = (MAX_DOWNLOAD_REPLY if self.path == DOWNLOADS_ROUTE else
+                     8192 if self.path == MUSIC_ROUTE else MAX_RESPONSE)
             if len(body) > limit:
                 body = b'{"success":false,"status":"unavailable"}'
                 status = 500
@@ -127,10 +130,54 @@ def make_handler(owner_user_id, state_dir, *, verify=verify_owner_peer,
                 raise ValueError("Invalid request size")
             return json.loads(self.rfile.read(length))
 
+        def _downloads(self, obj):
+            # _verified_owner has authenticated THIS connection through the
+            # local Tailscale daemon. Downloads are independent of Wolf.
+            if os.geteuid() == 0 or os.getuid() != os.geteuid():
+                raise PolicyError("Owner service account required")
+            config = _read_private_config()
+            if config["enabled"] is not True or config["legacy_links_reviewed"] is not True:
+                raise PolicyError("Host owner services not enabled")
+            from owner_games_request import _validated_request, handle_download_request
+            action = _validated_request(obj)
+            if not action.startswith("downloads_"):
+                raise PolicyError("Not a Downloads action")
+            if obj.get("stream") is not True:
+                self._send(200, handle_download_request(action, obj))
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "application/x-ndjson")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.close_connection = True
+            count = 0
+            def emit(snapshot):
+                nonlocal count
+                count += 1
+                line = json.dumps(snapshot, ensure_ascii=True,
+                                  separators=(",", ":")).encode("ascii") + b"\n"
+                if len(line) > MAX_DOWNLOAD_REPLY or count > 128:
+                    raise PolicyError("Downloads stream exceeded bounds")
+                self.wfile.write(line)
+                self.wfile.flush()
+            try:
+                result = handle_download_request(action, obj, search_emitter=emit)
+                if result is not None:
+                    emit(result)
+            except (OSError, PolicyError, ValueError, TypeError, RuntimeError):
+                # The response has started: never send a second HTTP status.
+                # A broken stream is a failure, not permission for SSH retry.
+                try:
+                    emit({"success": False, "status": "unavailable"})
+                except (OSError, PolicyError):
+                    pass
+
         def do_POST(self):
             if self.path not in (ROUTE, APPROVE_ROUTE, PAIR_APPROVE_ROUTE,
                                   PAIR_PREPARE_ROUTE, PAIRED_CANDIDATE_ROUTE,
-                                  PROOF_ROUTE, MUSIC_ROUTE):
+                                  PROOF_ROUTE, MUSIC_ROUTE, DOWNLOADS_ROUTE):
                 self._send(404, {"success": False, "status": "not_found"})
                 return
             identity = self._verified_owner()
@@ -156,7 +203,11 @@ def make_handler(owner_user_id, state_dir, *, verify=verify_owner_peer,
                 return
             try:
                 obj = self._read_json(
-                    MAX_PROOF_BODY if self.path == PROOF_ROUTE else MAX_BODY)
+                    MAX_PROOF_BODY if self.path == PROOF_ROUTE else
+                    2048 if self.path == DOWNLOADS_ROUTE else MAX_BODY)
+                if self.path == DOWNLOADS_ROUTE:
+                    self._downloads(obj)
+                    return
                 if self.path == MUSIC_ROUTE:
                     from music_household import issue
                     from music_device_provision import ProvisionError

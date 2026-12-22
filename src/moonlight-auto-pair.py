@@ -8,6 +8,7 @@ enroll a Bruiser device, grant managed Games/Downloads or trust a shared node.
 The launcher can invoke this helper for a fresh Moonlight client.
 """
 import argparse
+import http.client
 import importlib.util
 import ipaddress
 import json
@@ -170,6 +171,42 @@ def ensure_paired(host, own_ip, moonlight, *, invoke=owner_wolf,
                 process.wait(timeout=2)
 
 
+def ensure_workspace(host, moonlight, *, connection=http.client.HTTPConnection):
+    """Select the persisted owner Steam folder using the exact client's key."""
+    def request(payload):
+        client = connection(host, 18793, timeout=25)
+        try:
+            client.request("POST", "/v1/owner/wolf-workspace",
+                           json.dumps(payload), {"Content-Type": "application/json"})
+            response = client.getresponse()
+            raw = response.read(4097)
+            if response.status != 200 or len(raw) > 4096:
+                raise ValueError("Personal Steam workspace unavailable")
+            result = json.loads(raw)
+            if not isinstance(result, dict) or result.get("success") is not True:
+                raise ValueError("Personal Steam workspace refused")
+            return result
+        finally:
+            client.close()
+    spec = importlib.util.spec_from_file_location(
+        "now_moonlight_identity", Path(__file__).with_name("moonlight-identity-proof.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    home = Path.home()
+    root = (home / ".var/app/com.moonlight_stream.Moonlight/config"
+            if moonlight[1:2] == ["run"] else
+            Path(os.environ.get("XDG_CONFIG_HOME", str(home / ".config"))))
+    path = root / "Moonlight Game Streaming Project" / "Moonlight.conf"
+    challenge = request({})
+    if set(challenge) != {"success", "request_id", "code", "fingerprint"}:
+        raise ValueError("Invalid personal Steam challenge")
+    proof = module.sign_for_request(path, module.enrollment_challenge(
+        challenge["request_id"], challenge["code"], challenge["fingerprint"]))
+    if request({"request_id": challenge["request_id"], **proof}) != {
+            "success": True, "status": "ready"}:
+        raise ValueError("Steam workspace verification failed")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("host", help="The configured OptiPlex Tailscale IPv4")
@@ -177,6 +214,7 @@ def main(argv=None):
                         default="native")
     parser.add_argument("--appimage", default=None)
     parser.add_argument("--executable", help="Exact Moonlight executable selected by the launcher")
+    parser.add_argument("--ensure-workspace", action="store_true")
     args = parser.parse_args(argv)
     own_ip = own_tailnet_address()
     if args.executable:
@@ -187,7 +225,10 @@ def main(argv=None):
         command = [str(executable)]
     else:
         command = moonlight_command(args.mode, args.appimage)
-    print(ensure_paired(args.host, own_ip, command))
+    result = ensure_paired(args.host, own_ip, command)
+    if args.ensure_workspace:
+        ensure_workspace(tailnet_address(args.host), command)
+    print(result)
     return 0
 
 

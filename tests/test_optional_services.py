@@ -72,7 +72,7 @@ class OptionalServiceTests(unittest.TestCase):
         self.assertIn("browser_open(url);", SOURCE)
         self.assertNotIn('button("BRUISER AI ADMIN","setupaction")', SOURCE)
         self.assertNotIn('"WEB GAMING","BRUISER AI"}', SOURCE)
-        self.assertIn('button("STREAMING SETUP (MOONLIGHT + WOLF)","setupaction")', SETTINGS)
+        self.assertIn('button("MOONLIGHT SETTINGS","setupaction")', SETTINGS)
         self.assertIn('gtk_expander_new("BACKUP & MAINTENANCE")', SETTINGS)
         self.assertNotIn("bruiser.monumentrisk.com", SOURCE)
 

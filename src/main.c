@@ -1449,8 +1449,11 @@ static gboolean direct_steam_projector(void){
  * succeed with the intended host before a stream is started. Never pair,
  * change host data, or retry a potentially successful stream launch here. */
 static gboolean direct_steam_candidate_has_steam(DirectSteamLaunch *launch,int i){
-  char *argv[10];
-  int n=0;
+  /* Qt can create its certificate even during a read-only CLI list.
+   * Restrict only this child process, never the desktop's global umask.
+   * All executable paths and arguments are passed positionally. */
+  char *argv[14]={"/bin/sh","-c","umask 077; exec \"$@\"","bruiser-moonlight"};
+  int n=4;
   if(launch->projector){
    argv[n++]="env";argv[n++]="QT_QPA_PLATFORM=xcb";argv[n++]="SDL_VIDEODRIVER=x11";
   }
@@ -1497,10 +1500,11 @@ static void direct_steam_check(GTask *task,gpointer source,gpointer data,GCancel
    argv[n++]="--executable";argv[n++]=launch->commands[selected];
   }
   argv[n]=NULL;
-  if(now_run(argv,NULL,0,100)==0 && direct_steam_candidate_has_steam(launch,selected)){
+  char result[256]={0};
+  if(now_run(argv,result,sizeof result,100)==0 && direct_steam_candidate_has_steam(launch,selected)){
    /* Keep the verified executable, not another locally paired client. */
    i=selected;
-  }else i=-1;
+  }else i=strstr(result,"WORKSPACE_UNAVAILABLE")?-3:-1;
  }
  g_task_return_int(task,i);
 }
@@ -1534,6 +1538,9 @@ static void direct_steam_ready(GObject *source,GAsyncResult *result,gpointer unu
  if(strcmp(launch->host,cfg[0])){
   managed_games_message("SERVER CHANGED. CLICK PLAY STEAM AGAIN");return;
  }
+ if(i==-3){
+  managed_games_message("STEAM WORKSPACE COULD NOT BE VERIFIED. CHECK MOONLIGHT PROFILE AND HOST");return;
+ }
  if(i<0 || i>=launch->count){
   managed_games_message("COULD NOT CONNECT STEAM THROUGH TAILSCALE. CHECK SERVER");return;
  }
@@ -1542,8 +1549,8 @@ static void direct_steam_ready(GObject *source,GAsyncResult *result,gpointer unu
     managed_games.finished_observed || managed_games.stream_process){
   managed_games_message("GAMES SESSION ALREADY IN PROGRESS");return;
  }
- const gchar *argv[32];
- int n=0;
+ const gchar *argv[36]={"/bin/sh","-c","umask 077; exec \"$@\"","bruiser-moonlight"};
+ int n=4;
  argv[n++]=launch->commands[i];
  if(launch->flatpak[i]){
   argv[n++]="run";argv[n++]="com.moonlight_stream.Moonlight";
@@ -1639,8 +1646,8 @@ static void direct_steam_quit(GTask *task,gpointer source,gpointer data,GCancell
  DirectSteamLaunch *launch=data;
  int i=launch->known_pair?0:direct_steam_find_paired(launch);
  if(i<0 || i>=launch->count){g_task_return_int(task,-2);return;}
- char *argv[10];
- int n=0;
+ char *argv[14]={"/bin/sh","-c","umask 077; exec \"$@\"","bruiser-moonlight"};
+ int n=4;
  if(launch->projector){
   argv[n++]="env";argv[n++]="QT_QPA_PLATFORM=xcb";argv[n++]="SDL_VIDEODRIVER=x11";
  }
@@ -1728,9 +1735,10 @@ static void open_moonlight_settings(GtkWidget*w,gpointer data){
   managed_games_message("INSTALL MOONLIGHT OR SELECT AN APPIMAGE IN SETTINGS");
   direct_steam_launch_free(launch);return;
  }
- const gchar *argv[4]={launch->commands[0],NULL,NULL,NULL};
+ const gchar *argv[8]={"/bin/sh","-c","umask 077; exec \"$@\"","bruiser-moonlight",
+                       launch->commands[0],NULL,NULL,NULL};
  if(launch->flatpak[0]){
-  argv[1]="run";argv[2]="com.moonlight_stream.Moonlight";
+  argv[5]="run";argv[6]="com.moonlight_stream.Moonlight";
  }
  GSubprocessLauncher *launcher=g_subprocess_launcher_new(G_SUBPROCESS_FLAGS_NONE);
  if(launch->projector){

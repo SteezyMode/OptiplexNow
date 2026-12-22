@@ -37,6 +37,7 @@ shutil.copy2(root/'src/owner-games-client.py',pkg/'usr/lib/optiplex-now/owner-ga
 shutil.copy2(root/'src/now-theme.css',pkg/'usr/lib/optiplex-now/now-theme.css')
 shutil.copy2(root/'src/now_theme.py',pkg/'usr/lib/optiplex-now/now_theme.py')
 shutil.copy2(root/'src/find-servers.py',pkg/'usr/lib/optiplex-now/find-servers.py')
+shutil.copy2(root/'src/find-personal-server.py',pkg/'usr/lib/optiplex-now/find-personal-server.py')
 shutil.copy2(root/'src/tailscale-status.py',pkg/'usr/lib/optiplex-now/tailscale-status.py')
 shutil.copy2(root/'src/tailscale-install.py',pkg/'usr/lib/optiplex-now/tailscale-install.py')
 shutil.copy2(root/'src/ssh-authorize.py',pkg/'usr/lib/optiplex-now/ssh-authorize.py')

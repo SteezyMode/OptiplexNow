@@ -1448,8 +1448,7 @@ static gboolean direct_steam_projector(void){
 /* Check installed candidates off the GTK thread. Read-only listing must
  * succeed with the intended host before a stream is started. Never pair,
  * change host data, or retry a potentially successful stream launch here. */
-static int direct_steam_find_paired(DirectSteamLaunch *launch){
- for(int i=0;i<launch->count;i++){
+static gboolean direct_steam_candidate_has_steam(DirectSteamLaunch *launch,int i){
   char *argv[10];
   int n=0;
   if(launch->projector){
@@ -1461,20 +1460,28 @@ static int direct_steam_find_paired(DirectSteamLaunch *launch){
   }
   argv[n++]="list";argv[n++]=launch->host;argv[n]=NULL;
   char output[16384];
-  if(now_run(argv,output,sizeof output,12)==0 && strstr(output,"Steam")){
-   return i;
-  }
- }
+  return now_run(argv,output,sizeof output,12)==0 && strstr(output,"Steam");
+}
+static int direct_steam_find_paired(DirectSteamLaunch *launch){
+ for(int i=0;i<launch->count;i++)
+  if(direct_steam_candidate_has_steam(launch,i))return i;
  return -1;
 }
 static void direct_steam_check(GTask *task,gpointer source,gpointer data,GCancellable *cancel){
  (void)source;(void)cancel;
  DirectSteamLaunch *launch=data;
  int i=direct_steam_find_paired(launch);
- if(i<0 && launch->count){
-  /* No PIN dialog: the host verifies this Tailnet owner and approves
-   * Moonlight's protocol handshake internally. Try only one preferred
-   * client; an unknown result must not trigger another pairing attempt. */
+ GInetAddress *address=g_inet_address_new_from_string(launch->host);
+ gboolean tailnet=FALSE;
+ if(address && g_inet_address_get_family(address)==G_SOCKET_FAMILY_IPV4){
+  const guint8 *bytes=g_inet_address_to_bytes(address);
+  tailnet=bytes[0]==100 && (bytes[1]&0xc0)==0x40;
+ }
+ g_clear_object(&address);
+ if(tailnet && launch->count){
+  /* For Tailnet launches verify the exact client's persistent Steam
+   * workspace, even when it was paired by an earlier attempt. */
+  int selected=i<0?0:i;
   char *argv[12];
   int n=0;
   if(launch->projector){
@@ -1483,14 +1490,17 @@ static void direct_steam_check(GTask *task,gpointer source,gpointer data,GCancel
   argv[n++]="/usr/bin/python3";
   argv[n++]="/usr/lib/optiplex-now/moonlight-auto-pair.py";
   argv[n++]=launch->host;
-  if(launch->flatpak[0]){
+  argv[n++]="--ensure-workspace";
+  if(launch->flatpak[selected]){
    argv[n++]="--mode";argv[n++]="flatpak";
   }else{
-   argv[n++]="--executable";argv[n++]=launch->commands[0];
+   argv[n++]="--executable";argv[n++]=launch->commands[selected];
   }
   argv[n]=NULL;
-  if(now_run(argv,NULL,0,100)==0)
-   i=direct_steam_find_paired(launch);
+  if(now_run(argv,NULL,0,100)==0 && direct_steam_candidate_has_steam(launch,selected)){
+   /* Keep the verified executable, not another locally paired client. */
+   i=selected;
+  }else i=-1;
  }
  g_task_return_int(task,i);
 }

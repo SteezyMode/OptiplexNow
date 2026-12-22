@@ -6,6 +6,10 @@ a fresh Moonlight attempt. Existing secrets are kept only in server memory and
 never returned through HTTP. No request is deleted or implicitly approved.
 """
 import time
+import secrets
+import re
+from owner_access import paired_client_ids
+from moonlight_cert_identity import verify_binding
 from owner_access import PolicyError
 from tailnet_owner_identity import tailnet_ipv4
 
@@ -95,3 +99,68 @@ class FreshPairWindow:
         # cryptographic handshake or client registration completed.
         self._prepared.pop(self._key(verified_peer, source), None)
         return {"success": True}
+
+
+class PersonalWorkspace:
+    """Bind the exact paired Moonlight certificate to the host-pinned folder.
+
+    The broker has already authenticated the Tailscale account/node. The
+    short-lived challenge selects a *protocol identity*, not a second login.
+    Never accept a client-provided folder or copy/delete any Steam data.
+    """
+    def __init__(self, folder, config, *, clock=time.monotonic,
+                 verify=verify_binding):
+        if not isinstance(folder, str) or not re.fullmatch(r"[0-9]{1,20}", folder):
+            raise PolicyError("Invalid personal Steam folder")
+        self.folder, self.config, self.clock, self.verify = folder, config, clock, verify
+        self.challenges = {}
+
+    def handle(self, identity, source, payload, api):
+        if tailnet_ipv4(source) != source or not identity:
+            raise PolicyError("Personal Steam requires Tailscale owner")
+        key = (*identity, source)
+        now = self.clock()
+        self.challenges = {k:v for k,v in self.challenges.items() if v[0] > now}
+        if payload == {}:
+            if len(self.challenges) >= LIMIT and key not in self.challenges:
+                raise PolicyError("Too many outstanding workspace checks")
+            challenge = {"request_id": secrets.token_hex(16),
+                         "code": f"{secrets.randbelow(1000000):06d}",
+                         "fingerprint": secrets.token_hex(10)}
+            self.challenges[key] = (now + 60, challenge)
+            return {"success": True, **challenge}
+        if (not isinstance(payload, dict) or set(payload) !=
+                {"request_id", "certificate_pem", "signature_b64"} or
+                not all(isinstance(v, str) for v in payload.values())):
+            raise PolicyError("Invalid personal Steam proof")
+        current = self.challenges.pop(key, None)
+        if not current or current[1]["request_id"] != payload["request_id"]:
+            raise PolicyError("Workspace challenge expired or mismatched")
+        client = self.verify(wolf_config=self.config, wolf_api=api,
+                             certificate_pem=payload["certificate_pem"],
+                             signature_b64=payload["signature_b64"], **current[1])
+        inventory = api("GET", "/api/v1/clients")
+        paired_client_ids(inventory)
+        folders = {entry["client_id"]: entry["app_state_folder"]
+                   for entry in inventory["clients"]}
+        if self.folder not in folders.values() or client not in folders:
+            raise PolicyError("Configured Steam workspace unavailable")
+        if folders[client] == self.folder:
+            return {"success": True, "status": "ready"}
+        if folders[client] != client:
+            raise PolicyError("Refusing to replace an explicitly assigned workspace")
+        for endpoint, item in (("sessions", "sessions"), ("lobbies", "lobbies")):
+            result = api("GET", "/api/v1/" + endpoint)
+            if result.get("success") is not True or result.get(item) != []:
+                raise PolicyError("End existing games before assigning a workspace")
+        response = api("POST", "/api/v1/clients/settings",
+                       {"client_id": client, "app_state_folder": self.folder,
+                        "settings": None})
+        if response != {"success": True}:
+            raise PolicyError("Wolf did not confirm assignment")
+        confirmed = api("GET", "/api/v1/clients")
+        paired_client_ids(confirmed)
+        if not any(x["client_id"] == client and x["app_state_folder"] == self.folder
+                   for x in confirmed["clients"]):
+            raise PolicyError("Wolf assignment not verified")
+        return {"success": True, "status": "ready"}

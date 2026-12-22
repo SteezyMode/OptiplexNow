@@ -54,10 +54,12 @@ class CombinedGamesUITests(unittest.TestCase):
         self.assertIn('direct_steam_add(launch,flatpak,TRUE)', candidates)
         self.assertIn('direct_steam_add(launch,snap,FALSE)', candidates)
         self.assertNotIn('STEAM LAUNCH PROFILE', SOURCE)
-        probe = SOURCE.split('static int direct_steam_find_paired(', 1)[1].split('static void direct_steam_exited', 1)[0]
+        probe = SOURCE.split('static gboolean direct_steam_candidate_has_steam(', 1)[1].split('static void direct_steam_exited', 1)[0]
         self.assertIn('argv[n++]="list"', probe)
         self.assertIn('now_run(argv,output,sizeof output,12)==0', probe)
         self.assertIn('strstr(output,"Steam")', probe)
+        self.assertIn('argv[n++]="--ensure-workspace"', probe)
+        self.assertIn('direct_steam_candidate_has_steam(launch,selected)', probe)
         direct = SOURCE.split('static void direct_steam_ready(', 1)[1].split('static void launch_steam', 1)[0]
         self.assertIn('strcmp(launch->host,cfg[0])', direct)
         self.assertIn('g_subprocess_wait_check_async', direct)

@@ -1,16 +1,11 @@
 #!/usr/bin/python3
-"""Owner-only GPU power window, using the existing approved admin SSH account.
-
-The remote script is streamed over SSH stdin. It runs as the authorized Linux
-user (no sudo escalation). A restricted Games credential cannot run it.
-"""
+"""Owner-only GPU power window using the authenticated Tailscale host bridge."""
 import importlib.util
+import http.client
 import ipaddress
 import json
 import math
 from pathlib import Path
-import re
-import subprocess
 import sys
 import threading
 
@@ -18,62 +13,68 @@ import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import GLib, Gtk
 
-SCRIPT = Path(__file__).resolve().with_name("gpu_power_host.py")
-HOST_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9.-]{0,252}\Z")
-USER_RE = re.compile(r"[a-z_][a-z0-9_-]{0,31}\Z", re.I)
-MAX_REPLY = 8192
-
-
-def valid_target(host, user):
-    if not isinstance(host, str) or not isinstance(user, str):
-        return False
+def owner_request():
+    source = Path(__file__).resolve().with_name("personal-host-client.py")
+    spec = importlib.util.spec_from_file_location("personal_host_client", source)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.request
+def valid_target(host, user=None):
     try:
-        ipaddress.ip_address(host)
+        ip = ipaddress.ip_address(host)
     except ValueError:
-        if not HOST_RE.fullmatch(host) or ".." in host:
-            return False
-    return bool(USER_RE.fullmatch(user))
+        return False
+    return ip.version == 4 and ip in ipaddress.ip_network("100.64.0.0/10") and str(ip) != "100.100.100.100"
 
 
-def invoke(host, user, action, value=None, *, runner=subprocess.run, source=SCRIPT):
-    if not valid_target(host, user) or action not in ("status", "set"):
-        raise ValueError("Invalid owner server")
+def invoke(host, user, action, value=None, *, request=None):
+    if action not in ("status", "set"):
+        raise ValueError("Invalid GPU action")
     if action == "set" and (type(value) is not int or not 1 <= value <= 1000):
         raise ValueError("Invalid power limit")
     if action == "status" and value is not None:
         raise ValueError("Unexpected GPU value")
     try:
-        program = source.read_bytes()
-        if len(program) > 32768:
-            raise ValueError("GPU host helper too large")
-    except OSError:
-        raise RuntimeError("GPU helper missing from Bruiser installation") from None
-    remote = "python3 - status" if action == "status" else f"python3 - set {value}"
-    argv = ["ssh", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
-            "-o", "ConnectTimeout=5", "-o", "ConnectionAttempts=1",
-            "-o", "ClearAllForwardings=yes", "-T", "-l", user, host, remote]
-    try:
-        result = runner(argv, input=program, stdout=subprocess.PIPE,
-                        stderr=subprocess.DEVNULL, check=False,
-                        timeout=25 if action == "set" else 15)
-    except (OSError, subprocess.TimeoutExpired):
-        raise RuntimeError("Owner-admin SSH unavailable") from None
-    if (result.returncode != 0 or not isinstance(result.stdout, bytes)
-            or len(result.stdout) > MAX_REPLY):
+        request = request or owner_request()
+        ip = ipaddress.ip_address(host)
+        if ip.version != 4 or ip not in ipaddress.ip_network("100.64.0.0/10") or str(ip) == "100.100.100.100":
+            raise ValueError("Tailscale host required")
+        output = request(host, "gpu_" + action, watts=value)
+        data = json.loads(output)
+        if not isinstance(data, dict) or data.get("success") is not True:
+            raise ValueError("Invalid GPU response")
         if action == "set":
-            raise RuntimeError("Power change not verified. Check Bruiser/LACT power limit before retrying.")
-        raise RuntimeError("GPU control unavailable: check owner SSH and LACT socket permissions")
-    try:
-        data = json.loads(result.stdout)
-    except (UnicodeDecodeError, ValueError):
-        raise RuntimeError("Invalid GPU host response") from None
-    if not isinstance(data, dict) or data.get("success") is not True:
-        raise RuntimeError("GPU host denied the request")
-    return data
+            if data.get("requested_w") != value:
+                raise ValueError("Mismatched GPU power response")
+            return data
+        if "requested_w" not in data:
+            return data
+        # The fixed helper records the requested policy, not NVIDIA's
+        # unrelated standard power-limit reading. Fetch read-only telemetry.
+        watts = data["requested_w"]
+        if watts is not None and (type(watts) is not int or not 20 <= watts <= 65):
+            raise ValueError("Invalid recorded GPU limit")
+        metrics = {}
+        try:
+            for line in request(host, "metrics", True).splitlines():
+                key, sep, val = line.partition("=")
+                if sep:
+                    metrics[key] = val
+        except (OSError, ValueError, http.client.HTTPException):
+            pass
+        return {"success": True, "gpu": metrics.get("GPU_NAME", "NVIDIA GPU"), "backend": "requested_policy",
+                "limit_w": watts, "min_w": 20, "max_w": 65,
+                "control_available": True, "draw_w": metrics.get("GPU_DRAW", "—").removesuffix(" W"),
+                "temp_c": metrics.get("GPU", "—"), "util_pct": metrics.get("GPU_LOAD", "—").rstrip("%"),
+                "clock_mhz": metrics.get("GPU_CLOCK", "—").removesuffix(" MHz"), "pstate": "—"}
+    except (OSError, ValueError, RuntimeError, http.client.HTTPException):
+        if action == "set":
+            raise RuntimeError("Power change not verified. Refresh before retrying.") from None
+        raise RuntimeError("GPU control unavailable on the authenticated host.") from None
 
 
 class PowerWindow:
-    def __init__(self, host, user):
+    def __init__(self, host, user=None):
         self.host, self.user = host, user
         self.busy = False
         self.closed = False
@@ -87,7 +88,7 @@ class PowerWindow:
         heading = Gtk.Label(label="HOST GPU POWER")
         heading.set_xalign(0)
         area.pack_start(heading, False, False, 0)
-        self.status = Gtk.Label(label="Checking NVIDIA GPU and LACT…")
+        self.status = Gtk.Label(label="Checking GPU power controls…")
         self.status.set_xalign(0)
         self.status.set_line_wrap(True)
         self.status.set_selectable(True)
@@ -117,8 +118,8 @@ class PowerWindow:
         self.apply.connect("clicked", self.apply_clicked)
         area.pack_start(self.apply, False, False, 0)
         self.hint = Gtk.Label(label=(
-            "Changes affect the host immediately. Requires separately approved "
-            "owner-admin SSH and LACT socket access. No automatic clock or P-state changes."))
+            "Changes affect the host immediately. Requires "
+            "owner access over Tailscale. No automatic clock or P-state changes."))
         self.hint.set_xalign(0)
         self.hint.set_line_wrap(True)
         area.pack_start(self.hint, False, False, 0)
@@ -163,21 +164,23 @@ class PowerWindow:
             self.set_busy(False)
             return False
         if action == "set":
-            self.status.set_text("Limit confirmed by LACT. Refreshing…")
+            self.status.set_text("Power request accepted. Refreshing…")
             self.set_busy(False)
             self.work("status")
             return False
         gpu = response["gpu"]
         limit = response["limit_w"]
         low, high = response.get("min_w"), response.get("max_w")
+        cap_text = f"{limit:g} W" if isinstance(limit, (int, float)) else "Unknown"
+        cap_label = "Last requested cap" if response.get("backend") == "requested_policy" else "Power cap"
         self.telemetry.set_text(
-            f'{gpu}\nPower cap: {limit:g} W  |  Maximum: {high:g} W\n'
+            f'{gpu}\n{cap_label}: {cap_text}  |  Maximum: {high:g} W\n'
             f'Power draw: {response.get("draw_w")} W  |  '
             f'Temperature: {response.get("temp_c")} °C\n'
             f'Utilization: {response.get("util_pct")} %  |  '
             f'Core clock: {response.get("clock_mhz")} MHz  |  '
             f'P-state: {response.get("pstate")}'
-            if high is not None else f'{gpu}\nPower cap: {limit:g} W')
+            if high is not None else f'{gpu}\n{cap_label}: {cap_text}')
         if (response.get("control_available") and
                 isinstance(low, (int, float)) and isinstance(high, (int, float)) and
                 1 <= low < high):
@@ -187,13 +190,13 @@ class PowerWindow:
             if self.bounds:
                 minimum, maximum = self.bounds
                 self.slider.set_range(minimum, maximum)
-                self.slider.set_value(max(minimum, min(maximum, round(limit))))
-                self.status.set_text("LACT available. Select a preset or an exact cap.")
+                self.slider.set_value(max(minimum, min(maximum, round(limit) if limit is not None else maximum)))
+                self.status.set_text("Select a preset or an exact cap.")
             else:
                 self.status.set_text("Hardware reports no adjustable whole-watt range.")
         else:
             self.bounds = None
-            self.status.set_text("Monitoring only: LACT is unavailable or access is denied.")
+            self.status.set_text("Monitoring only: GPU power control unavailable.")
         self.set_busy(False)
         return False
 
@@ -202,7 +205,7 @@ class PowerWindow:
             return
         minimum, maximum = self.bounds
         # Conservative, deterministic profile values, constrained by GPU limits.
-        choices = (minimum, round(minimum + (maximum - minimum) * 0.55), maximum)
+        choices = (35, 45, 65) if (minimum, maximum) == (20, 65) else (minimum, round(minimum + (maximum - minimum) * 0.55), maximum)
         self.work("set", choices[index])
 
     def apply_clicked(self, _button):
@@ -212,7 +215,7 @@ class PowerWindow:
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
-    if len(argv) != 2 or not valid_target(*argv):
+    if len(argv) not in (1, 2) or not valid_target(*argv):
         return 2
     Gtk.init([])
     from now_theme import install as install_theme
@@ -224,3 +227,4 @@ def main(argv=None):
 
 if __name__ == "__main__":
     sys.exit(main())
+

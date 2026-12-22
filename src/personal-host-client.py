@@ -5,15 +5,21 @@ import ipaddress
 import json
 import sys
 
-def request(host, action, gpu_power=False, *, connection=http.client.HTTPConnection):
+def request(host, action, gpu_power=False, *, watts=None, connection=http.client.HTTPConnection):
     ip = ipaddress.ip_address(host)
     if ip.version != 4 or ip not in ipaddress.ip_network("100.64.0.0/10") or str(ip) == "100.100.100.100":
         raise ValueError("Tailscale host required")
-    if action not in ("metrics", "specs", "suspend", "reboot", "poweroff"):
+    if action not in ("metrics", "specs", "suspend", "reboot", "poweroff", "gpu_status", "gpu_set"):
         raise ValueError("Unknown host action")
     payload = {"action": action}
     if action == "metrics":
         payload["gpu_power"] = gpu_power
+    if action == "gpu_set":
+        if type(watts) is not int or not 1 <= watts <= 1000:
+            raise ValueError("Invalid GPU power limit")
+        payload["watts"] = watts
+    elif watts is not None:
+        raise ValueError("Unexpected GPU power limit")
     client = connection(host, 18793, timeout=12)
     try:
         client.request("POST", "/v1/owner/host-control",
@@ -43,3 +49,4 @@ def main():
 
 if __name__ == "__main__":
     raise SystemExit(main())
+

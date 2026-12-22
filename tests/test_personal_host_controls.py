@@ -4,7 +4,7 @@ import subprocess
 import sys
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "server"))
@@ -21,6 +21,25 @@ class PersonalHostTests(unittest.TestCase):
         execute({"action":"reboot"}, runner=runner)
         self.assertEqual(runner.call_args.args[0], ["sudo","-n","/usr/bin/systemctl","reboot"])
 
+    def test_fixed_gpu_helper_uses_bounded_actions_and_no_shell(self):
+        runner = Mock(return_value=SimpleNamespace(returncode=0, stdout=b'{"success":true,"requested_w":35}'))
+        with patch("personal_host_controls.os.path.lexists", return_value=True):
+            execute({"action":"gpu_status"}, runner=runner)
+            self.assertEqual(runner.call_args.args[0], ["sudo","-n","/usr/local/sbin/bruiser-gpu-power","status"])
+            execute({"action":"gpu_set","watts":35}, runner=runner)
+            self.assertEqual(runner.call_args.args[0], ["sudo","-n","/usr/local/sbin/bruiser-gpu-power","set","35"])
+            runner.reset_mock()
+            for watts in (19, 66, True, "35", 35.5):
+                with self.assertRaises(ValueError):
+                    execute({"action":"gpu_set","watts":watts}, runner=runner)
+            runner.assert_not_called()
+
+    def test_legacy_lact_remains_host_local_when_helper_absent(self):
+        runner = Mock(return_value=SimpleNamespace(returncode=0, stdout=b"{}"))
+        with patch("personal_host_controls.os.path.lexists", return_value=False):
+            execute({"action":"gpu_set","watts":70}, runner=runner)
+        self.assertEqual(runner.call_args.args[0], ["/usr/bin/python3","/usr/lib/optiplex-now/gpu_power_host.py","set","70"])
+
     def test_never_accepts_shell_or_credential_fields(self):
         runner = Mock()
         for payload in ({"action":"reboot; touch /tmp/evil"}, {"action":"specs","command":"sh"},
@@ -31,3 +50,4 @@ class PersonalHostTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

@@ -634,11 +634,7 @@ static gboolean finish_on_main(void *arg) {
  /* Ignore results from a host that is no longer selected. The worker used
   * the original immutable target, not values subsequently saved in Settings. */
  if(r->type!=8){
-   int relay=r->type==1;
-   if(!now_host_job_target_matches(&r->target,
-                                   relay?cfg[2]:cfg[0],
-                                   relay?cfg[3]:cfg[1],
-                                   relay?cfg[4]:"")){
+   if(!now_host_job_target_matches(&r->target,cfg[0],cfg[1],"")){
      if(r->type==0)status_inflight=0;
      else if(r->type==6)specs_inflight=0;
      else power_inflight=0;
@@ -835,30 +831,28 @@ static void *worker(void*arg){
        else strcpy(r->message,"INVALID WOLF PIN LINK");
      }else strcpy(r->message,"START PAIR WOLF FIRST, THEN RETRY");
    }
+ }else if(r->type==1){
+   char *argv[]={"/usr/bin/python3","/usr/lib/optiplex-now/personal-wake-client.py",
+                  r->target.host,NULL};
+   int code=now_run(argv,out,sizeof out,25);
+   r->success=code==0;
+   snprintf(r->message,sizeof r->message,"%s",r->success?
+            "WAKE SENT. WAITING FOR SERVER":"WAKE UNCONFIRMED. CHECK THE TAILSCALE WAKE RELAY");
  }else {
-   int kind=r->type-1; int relay=kind==0;
-   if(!now_valid_host(r->target.host)||!now_valid_user(r->target.user)){strcpy(r->message,"Invalid host or user. Check Settings.");}
-   else {
-     char*arg[]={"ssh","-o","BatchMode=yes","-o","StrictHostKeyChecking=yes","-o","ConnectTimeout=4","-o","ConnectionAttempts=1","-l",r->target.user,r->target.host,NULL,NULL};
-     char command[1024];
-     if(relay) {
-       if(!*r->target.wake_path||!now_safe_wake_path(r->target.wake_path)){strcpy(r->message,"Set a valid relay wake script in Settings");goto done;}
-       snprintf(command,sizeof command,"%s",r->target.wake_path);
-     }else{
-       const char*actions[]={"suspend","reboot","poweroff"};
-       snprintf(command,sizeof command,"sudo -n /usr/bin/systemctl %s",actions[kind-1]);
-     }
-     arg[12]=command;
+   int kind=r->type-1;
+   if(kind<1 || kind>3 || !now_valid_host(r->target.host)||!now_valid_user(r->target.user)){
+     strcpy(r->message,"Invalid host or user. Check Settings.");
+   }else{
      const char *actions[]={"suspend","reboot","poweroff"};
      char *host_args[]={"/usr/bin/python3","/usr/lib/optiplex-now/personal-host-client.py",
-                       r->target.host,relay?NULL:(char*)actions[kind-1],NULL};
-     int code=now_run(relay?arg:host_args,out,sizeof out,16);
-     if(code==0){r->success=1;strcpy(r->message,relay?"WAKE SENT":"POWER COMMAND SENT");}
+                        r->target.host,(char*)actions[kind-1],NULL};
+     int code=now_run(host_args,out,sizeof out,16);
+     if(code==0){r->success=1;strcpy(r->message,"POWER COMMAND SENT");}
      else {r->success=0;snprintf(r->message,sizeof r->message,"%s",*out?out:"POWER COMMAND UNCONFIRMED. CHECK SERVER");
        r->message[strcspn(r->message,"\r\n")]=0;}
    }
  }
- done:g_idle_add(finish_on_main,r);return NULL;
+ g_idle_add(finish_on_main,r);return NULL;
 }
 static void begin_job(int type) {
  if(type==0&&status_inflight)return;
@@ -867,11 +861,8 @@ static void begin_job(int type) {
  if(type!=0&&type!=6&&type!=8&&power_inflight)return;
  if(type==0)status_inflight=1;else if(type==6)specs_inflight=1;else if(type==8)wolf_inflight=1;else power_inflight=1;
  Result*r=calloc(1,sizeof* r);
- int relay=type==1;
  if(r)r->type=type;
- if(!r || !now_host_job_target_capture(&r->target,
-                relay?cfg[2]:cfg[0],relay?cfg[3]:cfg[1],
-                relay?cfg[4]:"")){
+ if(!r || !now_host_job_target_capture(&r->target,cfg[0],cfg[1],"")){
    free(r);
    if(type==0)status_inflight=0;else if(type==6)specs_inflight=0;
    else if(type==8)wolf_inflight=0;else power_inflight=0;

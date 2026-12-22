@@ -50,36 +50,31 @@ xvfb-run -a dbus-run-session -- bash -c '
     fi
     sleep .2
   done
-  # A genuinely new profile must also show the first-run setup assistant.
-  # A working Dashboard alone can mask a broken onboarding wizard.
-  for ((i=0;i<50;i++)); do
+  # Personal clients show the dashboard immediately, never an onboarding
+  # wizard. Without a connected Tailscale host this disposable profile stays
+  # disconnected and must not invent a server or credentials.
+  for ((i=0;i<15;i++)); do
     if ! kill -0 "$pid" 2>/dev/null; then
-      echo "NOW exited before the fresh-client wizard appeared" >&2
+      echo "Bruiser exited during first-launch discovery" >&2
       tail -40 "$1/stderr.log" >&2 || true
       exit 1
     fi
-    if xwininfo -root -tree 2>/dev/null | grep -F "Bruiser Setup: Tailscale" >/dev/null; then
-      echo "NOW first-run setup wizard opened inside an isolated profile."
-      # GTK/X11 min-width hints catch future unshrinkable Dashboard
-      # regressions without connecting to any real host.
-      hints="$(xprop -name "Bruiser" WM_NORMAL_HINTS 2>/dev/null || true)"
-      min_width="$(printf "%s\n" "$hints" | sed -nE "s/.*minimum size: ([0-9]+) by [0-9]+.*/\\1/p" | head -1)"
-      if [[ -n "$min_width" ]]; then
-        echo "NOW X11 reported minimum width: $min_width px"
-        if (( min_width > 560 )); then
-          echo "Dashboard window minimum width is too large for 2x2 power layout" >&2
-          exit 1
-        fi
-      fi
-      exit 0
+    tree="$(xwininfo -root -tree 2>/dev/null)"
+    if grep -F "Bruiser Setup:" <<< "$tree" >/dev/null; then
+      echo "Unexpected setup wizard on a personal client" >&2
+      exit 1
     fi
     sleep .2
   done
-  echo "First-run setup wizard did not appear within 10 seconds" >&2
-  echo "X11 window tree at timeout:" >&2
-  xwininfo -root -tree >&2 || true
-  echo "Fresh configuration files:" >&2
-  find "$XDG_CONFIG_HOME" -maxdepth 3 -type f -printf "%P\\n" >&2 || true
-  tail -40 "$1/stderr.log" >&2 || true
-  exit 1
+  if ! grep -F "Bruiser" <<< "$tree" >/dev/null; then
+    echo "Bruiser dashboard unavailable" >&2
+    exit 1
+  fi
+  hints="$(xprop -name "Bruiser" WM_NORMAL_HINTS 2>/dev/null || true)"
+  min_width="$(printf "%s\n" "$hints" | sed -nE "s/.*minimum size: ([0-9]+) by [0-9]+.*/\\1/p" | head -1)"
+  if [[ -n "$min_width" ]] && (( min_width > 560 )); then
+    echo "Dashboard window minimum width is too large for 2x2 power layout" >&2
+    exit 1
+  fi
+  echo "Personal first launch: dashboard visible, no setup wizard."
 ' bash "$tmp"

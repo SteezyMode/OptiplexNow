@@ -63,6 +63,8 @@ int main(int argc, char **argv)
         .on_tail = G_CALLBACK(record_action),
         .on_pair_click = G_CALLBACK(record_action),
         .on_games_setup_from_settings = G_CALLBACK(record_action),
+        .on_moonlight_settings = G_CALLBACK(record_action),
+        .on_select_appimage = G_CALLBACK(record_action),
         .on_web_gaming_settings = G_CALLBACK(record_action),
         .on_web_gaming_admin = G_CALLBACK(record_action),
         .on_web_gaming_maintenance = G_CALLBACK(record_action),
@@ -127,7 +129,7 @@ int main(int argc, char **argv)
     g_assert_true(gtk_flow_box_get_homogeneous(GTK_FLOW_BOX(menu)));
     g_assert_cmpuint(gtk_flow_box_get_min_children_per_line(GTK_FLOW_BOX(menu)), ==, 1);
     g_assert_cmpuint(gtk_flow_box_get_max_children_per_line(GTK_FLOW_BOX(menu)), ==, 2);
-    for (int i=0;i<6;i++){
+    for (int i=0;i<4;i++){
         GtkFlowBoxChild *item=gtk_flow_box_get_child_at_index(GTK_FLOW_BOX(menu),i);
         g_assert_nonnull(item);
         GtkWidget *tile=gtk_bin_get_child(GTK_BIN(item));
@@ -135,7 +137,7 @@ int main(int argc, char **argv)
         g_assert_cmpstr(gtk_widget_get_name(tile),==,"settingscard");
         g_assert_cmpint(gtk_widget_get_halign(tile),==,GTK_ALIGN_FILL);
     }
-    g_assert_null(gtk_flow_box_get_child_at_index(GTK_FLOW_BOX(menu),6));
+    g_assert_null(gtk_flow_box_get_child_at_index(GTK_FLOW_BOX(menu),4));
     /* Exercise the actual GTK layout, not only FlowBox configuration.
      * At normal width the first pair is side by side; at compact width
      * the second card moves beneath the first with no horizontal overlap. */
@@ -167,7 +169,7 @@ int main(int argc, char **argv)
     g_assert_cmpint(second_box.y,>,first_box.y);
     g_assert_cmpuint(gtk_flow_box_get_max_children_per_line(GTK_FLOW_BOX(menu)),==,1);
 
-    GtkWidget *gpu_link = button_named(root, "HOST GPU  ›");
+    GtkWidget *gpu_link = button_named(root, "ADVANCED SERVER ADMIN  ›");
     g_assert_nonnull(gpu_link);
     g_assert_cmpint(gtk_widget_get_halign(gpu_link), ==, GTK_ALIGN_FILL);
     gtk_button_clicked(GTK_BUTTON(gpu_link));
@@ -191,12 +193,21 @@ int main(int argc, char **argv)
     gtk_button_clicked(GTK_BUTTON(gpu_back));
     action_calls = 0;
 
-    GtkWidget *gaming = button_named(root, "GAMING & STREAMING  ›");
+    GtkWidget *gaming = button_named(root, "STREAMING  ›");
     g_assert_nonnull(gaming);
     g_assert_cmpint(gtk_widget_get_halign(gaming), ==, GTK_ALIGN_FILL);
     gtk_button_clicked(GTK_BUTTON(gaming));
     g_assert_cmpstr(gtk_stack_get_visible_child_name(GTK_STACK(pages)),
                     ==, "gaming");
+    GtkWidget *moonlight = button_named(root, "MOONLIGHT SETTINGS");
+    GtkWidget *appimage = button_named(root, "SELECT MOONLIGHT APPIMAGE");
+    g_assert_nonnull(moonlight);
+    g_assert_nonnull(appimage);
+    gtk_button_clicked(GTK_BUTTON(moonlight));
+    gtk_button_clicked(GTK_BUTTON(appimage));
+    g_assert_cmpuint(action_calls, ==, 2);
+    action_calls = 0;
+    g_assert_null(button_named(root, "SETUP WIZARD"));
     GtkWidget *back = button_named(gtk_stack_get_child_by_name(
         GTK_STACK(pages), "gaming"), "‹ BACK TO SETTINGS");
     g_assert_nonnull(back);

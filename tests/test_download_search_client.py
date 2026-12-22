@@ -33,7 +33,7 @@ class SearchClientTests(unittest.TestCase):
                 self.assertEqual(cmd[0],"ssh")
                 self.assertIn("IdentitiesOnly=yes",cmd)
                 self.assertIn("StrictHostKeyChecking=yes",cmd)
-                self.assertEqual(cmd[-1],"optiplex@100.121.156.34")
+                self.assertEqual(cmd[-1],"optiplex@192.0.2.10")
                 self.assertEqual(kwargs["timeout"],65)
                 expected={"version":1,"action":"downloads_search","query":query.strip()}
                 if full:
@@ -41,7 +41,7 @@ class SearchClientTests(unittest.TestCase):
                 self.assertEqual(json.loads(kwargs["input"]),expected)
                 return subprocess.CompletedProcess(cmd,0,json.dumps(response).encode(),b"")
             with patch.object(mod,"KEY",key):
-                return mod.fetch("100.121.156.34","optiplex",query,full=full,runner=runner)
+                return mod.fetch("192.0.2.10","optiplex",query,full=full,runner=runner)
 
     def test_thorough_mode_is_explicit_and_bounded(self):
         quick=self.payload()
@@ -82,7 +82,7 @@ class SearchClientTests(unittest.TestCase):
                 return self.returncode
         def popen(cmd,**kwargs):
             self.assertEqual(cmd[0],"ssh")
-            self.assertEqual(cmd[-1],"optiplex@100.121.156.34")
+            self.assertEqual(cmd[-1],"optiplex@192.0.2.10")
             observed["proc"]=FakeProcess()
             return observed["proc"]
         with tempfile.TemporaryDirectory() as tmp:
@@ -91,7 +91,7 @@ class SearchClientTests(unittest.TestCase):
             with patch.object(mod,"KEY",key):
                 output=io.StringIO()
                 with contextlib.redirect_stdout(output):
-                    mod.stream_fetch("100.121.156.34","optiplex","Ubuntu ISO",
+                    mod.stream_fetch("192.0.2.10","optiplex","Ubuntu ISO",
                                      popen=popen)
         frames=output.getvalue().splitlines()
         self.assertEqual(len(frames),3)
@@ -123,7 +123,7 @@ class SearchClientTests(unittest.TestCase):
             with patch.object(mod,"KEY",key):
                 output=io.StringIO()
                 with contextlib.redirect_stdout(output):
-                    mod.stream_fetch("100.121.156.34","optiplex","Ubuntu ISO",
+                    mod.stream_fetch("192.0.2.10","optiplex","Ubuntu ISO",
                                      popen=lambda *args,**kw:FakeProcess())
         lines=output.getvalue().splitlines()
         self.assertEqual(len(lines),122)
@@ -197,7 +197,7 @@ class SearchClientTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             with patch.object(mod,"KEY",Path(tmp)/"missing"):
                 with self.assertRaises(ValueError):
-                    mod.fetch("100.121.156.34","optiplex","Ubuntu",
+                    mod.fetch("192.0.2.10","optiplex","Ubuntu",
                               runner=lambda *a,**kw:self.fail("No SSH"))
         for query in ("a","", "x"*97,"bad\nquery",12,None):
             with self.subTest(query=query),self.assertRaises(ValueError):

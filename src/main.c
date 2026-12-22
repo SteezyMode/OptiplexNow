@@ -119,6 +119,7 @@ static int flatpak_has(const char *id);
 static void on_games_setup(void*w,void*p);
 static void on_owner_enrollment(GtkWidget*w,gpointer data);
 static void on_wizard(void*w,void*p);
+static gboolean first_setup(void *unused);
 static void open_downloads_page(void);
 static void on_settings(void*w,void*p);
 static void open_games_settings(GtkWidget*w,gpointer data);
@@ -633,11 +634,7 @@ static gboolean finish_on_main(void *arg) {
  /* Ignore results from a host that is no longer selected. The worker used
   * the original immutable target, not values subsequently saved in Settings. */
  if(r->type!=8){
-   int relay=r->type==1;
-   if(!now_host_job_target_matches(&r->target,
-                                   relay?cfg[2]:cfg[0],
-                                   relay?cfg[3]:cfg[1],
-                                   relay?cfg[4]:"")){
+   if(!now_host_job_target_matches(&r->target,cfg[0],cfg[1],"")){
      if(r->type==0)status_inflight=0;
      else if(r->type==6)specs_inflight=0;
      else power_inflight=0;
@@ -655,7 +652,7 @@ static gboolean finish_on_main(void *arg) {
      safe_copy(cfg[11],512,r->target.host);safe_copy(cfg[12],512,r->model);config_save();
    }
    update_model_heading();
-   const char *s=r->success==1?"● ONLINE":r->success==2?"● PAIR SSH":r->success==3?"● TAILSCALE OFF":"● OFFLINE";
+   const char *s=r->success==1?"● ONLINE":r->success==3?"● TAILSCALE OFF":"● OFFLINE";
    gtk_label_set_text(GTK_LABEL(indicator),s);
    if(tray_icon){char tip[100];snprintf(tip,sizeof tip,"Bruiser | %s",s+2);gtk_status_icon_set_tooltip_text(GTK_STATUS_ICON(tray_icon),tip);}
    GtkStyleContext*sty=gtk_widget_get_style_context(indicator);
@@ -728,7 +725,7 @@ static gboolean finish_on_main(void *arg) {
     if(wizard_wolf_label)gtk_label_set_text(GTK_LABEL(wizard_wolf_label),r->success?"WOLF REACHABLE":"WOLF NOT DETECTED. YOU CAN STILL CONTINUE");
     wolf_inflight=0;
  }else if(r->type==6){
-    if(spec_status)gtk_label_set_text(GTK_LABEL(spec_status),r->success?"LIVE HARDWARE INVENTORY":"SERVER UNAVAILABLE. CHECK SSH / TAILSCALE");
+    if(spec_status)gtk_label_set_text(GTK_LABEL(spec_status),r->success?"LIVE HARDWARE INVENTORY":"SERVER UNAVAILABLE. CHECK TAILSCALE");
     if(r->success){
       for(int i=0;i<8;i++)if(spec_values[i])gtk_label_set_text(GTK_LABEL(spec_values[i]),*r->specs[i]?r->specs[i]:"NOT AVAILABLE");
     }
@@ -780,43 +777,11 @@ static void *worker(void*arg){
    r->tail=tailscale_ok;
    if(!now_valid_host(r->target.host)||!now_valid_user(r->target.user)){r->success=0;strcpy(r->message,"CHECK SETTINGS");}
    else {
-     /* Fixed, read-only remote telemetry. Mounted physical file systems. */
-     const char*cmd=
-      "printf 'READY\nMODEL='; cat /sys/class/dmi/id/product_name 2>/dev/null | head -1; "
-      "printf 'CPU='; "
-      "sensors 2>/dev/null | awk '/Package id 0:/ {print $4; exit}' | tr -d '+\r'; "
-      "printf 'GPU='; nvidia-smi --query-gpu=temperature.gpu --format=csv,noheader,nounits 2>/dev/null | head -1; "
-      "printf 'CPU_LOAD='; awk 'NR==1 {total=0; for(i=2;i<=NF;i++)total+=$i; idle=$5+$6; print total,idle}' /proc/stat | "
-      "awk '{a=$1;b=$2; system(\"sleep 0.2\"); getline < \"/proc/stat\"; total=0; for(i=2;i<=NF;i++)total+=$i; idle=$5+$6; if(total>a)printf \"%.0f%%\\n\",100*(1-(idle-b)/(total-a)); else print \"--\"}' ; "
-      "printf 'RAM_USED='; awk '/MemTotal:/ {t=$2} /MemAvailable:/ {a=$2} END {if(t>0)printf \"%.1f / %.1f GiB\\n\",(t-a)/1048576,t/1048576}' /proc/meminfo; "
-      "printf 'CPU_POWER='; if [ -x /usr/local/sbin/bruiser-cpu-power ]; then sudo -n /usr/local/sbin/bruiser-cpu-power dashboard 2>/dev/null; else printf '\\n'; fi; printf '\\n'; "
-      "printf 'GPU_LOAD='; nvidia-smi --query-gpu=utilization.gpu --format=csv,noheader,nounits 2>/dev/null | head -1 | awk 'NF {print $1\"%\"}'; "
-      "printf 'VRAM_USED='; nvidia-smi --query-gpu=memory.used,memory.total --format=csv,noheader,nounits 2>/dev/null | head -1 | awk -F, 'NF>=2 {printf \"%.1f / %.1f GiB\\n\",$1/1024,$2/1024}'; "
-       "printf 'GPU_CAP='; if [ \"$NOW_GPU_POWER\" = 1 ] && [ -S /run/lactd.sock ] && python3 -c 'import socket; s=socket.socket(socket.AF_UNIX); s.settimeout(0.4); s.connect(\"/run/lactd.sock\"); s.close()' 2>/dev/null; then nvidia-smi --query-gpu=power.limit,power.max_limit --format=csv,noheader,nounits 2>/dev/null | head -1 | "
-       "awk -F, 'NF>=2 {a=$1+0;b=$2+0;if(a>0 && b>=a)printf \"%.0f/%.0f W\",a,b}'; fi; printf '\\n'; "
-      "printf 'VPN_STATUS='; if command -v docker >/dev/null 2>&1; then "
-      "vpn_id=$(docker ps -a --format '{{.ID}}|{{.Image}}' 2>/dev/null | awk -F'|' '$2 ~ /(^|\\/)gluetun(:|@|$)/ {print $1; exit}'); "
-      "if [ -n \"$vpn_id\" ]; then docker inspect \"$vpn_id\" --format '{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{else}}no-healthcheck{{end}}' 2>/dev/null; else echo 'missing|no-healthcheck'; fi | "
-      "awk -F'|' '{if($1==\"missing\")print \"VPN  unavailable\"; else if($1!=\"running\")print \"VPN  \" $1; else if($2==\"healthy\")print \"VPN  HEALTHY\"; else if($2==\"unhealthy\")print \"VPN  UNHEALTHY\"; else if($2==\"starting\")print \"VPN  CHECKING\"; else print \"VPN  RUNNING (UNVERIFIED)\"}'; "
-      "else echo 'DOCKER UNAVAILABLE'; fi; "
-      "printf 'WOLF_STATUS='; if command -v docker >/dev/null 2>&1; then docker inspect wolf --format '{{.State.Status}}' 2>/dev/null | awk 'NF {printf \"WOLF SERVICE  %s\\n\",$1}'; else echo 'DOCKER UNAVAILABLE'; fi; "
-      "printf 'WOLF_DESKTOPS='; if command -v docker >/dev/null 2>&1; then "
-      "n=$(docker ps --format '{{.Names}}' 2>/dev/null | grep -c '^Wolf.*Desktop_'); "
-      "printf 'WOLF DESKTOPS  %s running (not client count)\\n' \"$n\"; "
-      "else echo 'DOCKER UNAVAILABLE'; fi; "
-      "printf 'DRIVES_BEGIN\n'; "
-      "df -hPT -x tmpfs -x devtmpfs -x overlay -x squashfs -x zramfs 2>/dev/null "
-      "| awk 'NR>1 && index($1,\"/dev/\")==1 && $7 !~ \"^/(boot|efi|snap)(/|$)\" {print \"DRIVE=\" $7 \"|\" $3 \"|\" $5 \"|\" $6}' ; "
-      "printf 'DRIVES_END\n'";
      char stats[8192]={0};
-     /* Disabled clients never probe LACT; original telemetry stays intact. */
-     char remote_cmd[8192];
-     if(snprintf(remote_cmd,sizeof remote_cmd,"NOW_GPU_POWER=%d; %s",
-                 r->gpu_power_opt_in,cmd)>=(int)sizeof remote_cmd){
-       r->success=0;strcpy(r->message,"SERVER QUERY TOO LARGE");goto done;
-     }
-     char *argv[]={"ssh","-o","BatchMode=yes","-o","StrictHostKeyChecking=yes","-o","ConnectTimeout=4","-o","ConnectionAttempts=1","-l",r->target.user,r->target.host,remote_cmd,NULL};
-     int code=now_run(argv,stats,sizeof stats,9);
+     char gpu[2]={r->gpu_power_opt_in?'1':'0',0};
+     char *argv[]={"/usr/bin/python3","/usr/lib/optiplex-now/personal-host-client.py",
+                  r->target.host,"metrics",gpu,NULL};
+     int code=now_run(argv,stats,sizeof stats,15);
      if(code==0&&strstr(stats,"READY")){
        r->success=1;strcpy(r->message,"SERVER REACHABLE");
        now_host_get_metric(r->model,sizeof r->model,stats,"MODEL=");
@@ -834,7 +799,6 @@ static void *worker(void*arg){
        if(*r->gpu){strncat(r->gpu,"°C",sizeof r->gpu-strlen(r->gpu)-1);}
        r->drive_count = now_host_parse_drives(stats, r->drives, MAX_DRIVES);
      }
-     else if(strstr(stats,"Permission denied")||strstr(stats,"Host key verification")) {r->success=2;strcpy(r->message,"AUTHORIZE SSH IN SETTINGS");}
      else if(!tailscale_ok){r->success=3;strcpy(r->message,"CHECK TAILSCALE");}
      else{r->success=0;strcpy(r->message,"SERVER UNREACHABLE");}
    }
@@ -842,19 +806,10 @@ static void *worker(void*arg){
    r->success=tcp_reachable(r->message,"47989") || tcp_reachable(r->message,"47984");
  }else if(r->type==6){
    if(now_valid_host(r->target.host)&&now_valid_user(r->target.user)){
-     /* Read-only hardware inventory. No root privileges and no hardcoded specifications. */
-     const char*cmd=
-      "printf 'MODEL='; cat /sys/class/dmi/id/product_name 2>/dev/null | head -1; "
-      "printf 'CPU_MODEL='; sed -n 's/^[[:space:]]*model name[[:space:]]*:[[:space:]]*//p' /proc/cpuinfo | head -1; "
-      "printf 'GPU_MODEL='; gpu=$(nvidia-smi --query-gpu=name --format=csv,noheader 2>/dev/null | head -1); "
-      "if [ -z \"$gpu\" ]; then gpu=$(nvidia-smi -L 2>/dev/null | head -1 | sed 's/^GPU [0-9][0-9]*: //;s/ (UUID:.*$//'); fi; printf '%s\\n' \"$gpu\"; "
-      "printf 'VRAM='; nvidia-smi --query-gpu=memory.total --format=csv,noheader 2>/dev/null | head -1; "
-      "printf 'RAM='; awk '/MemTotal:/ {printf \"%.1f GiB\\n\",$2/1048576}' /proc/meminfo; "
-      "printf 'OS='; . /etc/os-release; printf '%s\\n' \"$PRETTY_NAME\"; "
-      "printf 'DRIVER='; nvidia-smi --query-gpu=driver_version --format=csv,noheader 2>/dev/null | head -1";
      char stats[8192]={0};
-     char *argv[]={"ssh","-o","BatchMode=yes","-o","StrictHostKeyChecking=yes","-o","ConnectTimeout=4","-o","ConnectionAttempts=1","-l",r->target.user,r->target.host,(char*)cmd,NULL};
-     if(now_run(argv,stats,sizeof stats,10)==0 && strstr(stats,"MODEL=")){
+     char *argv[]={"/usr/bin/python3","/usr/lib/optiplex-now/personal-host-client.py",
+                  r->target.host,"specs",NULL};
+     if(now_run(argv,stats,sizeof stats,15)==0 && strstr(stats,"MODEL=")){
        const char *keys[]={"MODEL=","CPU_MODEL=","GPU_MODEL=","VRAM=","RAM=","OS=","DRIVER="};
        for(int i=0;i<7;i++)now_host_get_metric(r->specs[i],sizeof r->specs[i],stats,keys[i]);
        r->success=1;
@@ -876,28 +831,28 @@ static void *worker(void*arg){
        else strcpy(r->message,"INVALID WOLF PIN LINK");
      }else strcpy(r->message,"START PAIR WOLF FIRST, THEN RETRY");
    }
+ }else if(r->type==1){
+   char *argv[]={"/usr/bin/python3","/usr/lib/optiplex-now/personal-wake-client.py",
+                  r->target.host,NULL};
+   int code=now_run(argv,out,sizeof out,25);
+   r->success=code==0;
+   snprintf(r->message,sizeof r->message,"%s",r->success?
+            "WAKE SENT. WAITING FOR SERVER":"WAKE UNCONFIRMED. CHECK THE TAILSCALE WAKE RELAY");
  }else {
-   int kind=r->type-1; int relay=kind==0;
-   if(!now_valid_host(r->target.host)||!now_valid_user(r->target.user)){strcpy(r->message,"Invalid host or user. Check Settings.");}
-   else {
-     char*arg[]={"ssh","-o","BatchMode=yes","-o","StrictHostKeyChecking=yes","-o","ConnectTimeout=4","-o","ConnectionAttempts=1","-l",r->target.user,r->target.host,NULL,NULL};
-     char command[1024];
-     if(relay) {
-       if(!*r->target.wake_path||!now_safe_wake_path(r->target.wake_path)){strcpy(r->message,"Set a valid relay wake script in Settings");goto done;}
-       snprintf(command,sizeof command,"%s",r->target.wake_path);
-     }else{
-       const char*actions[]={"suspend","reboot","poweroff"};
-       snprintf(command,sizeof command,"sudo -n /usr/bin/systemctl %s",actions[kind-1]);
-     }
-     arg[12]=command;
-     int code=now_run(arg,out,sizeof out,14);
-     if(code==0){r->success=1;strcpy(r->message,relay?"WAKE SENT":"POWER COMMAND SENT");}
-     else if ((kind==1||kind==2||kind==3) && (strstr(out,"Connection to")||strstr(out,"closed"))) {r->success=1;strcpy(r->message,"POWER COMMAND SENT");}
-     else {r->success=0;snprintf(r->message,sizeof r->message,"%s",*out?out:"COMMAND FAILED. CHECK SSH / SUDO");
+   int kind=r->type-1;
+   if(kind<1 || kind>3 || !now_valid_host(r->target.host)||!now_valid_user(r->target.user)){
+     strcpy(r->message,"Invalid host or user. Check Settings.");
+   }else{
+     const char *actions[]={"suspend","reboot","poweroff"};
+     char *host_args[]={"/usr/bin/python3","/usr/lib/optiplex-now/personal-host-client.py",
+                        r->target.host,(char*)actions[kind-1],NULL};
+     int code=now_run(host_args,out,sizeof out,16);
+     if(code==0){r->success=1;strcpy(r->message,"POWER COMMAND SENT");}
+     else {r->success=0;snprintf(r->message,sizeof r->message,"%s",*out?out:"POWER COMMAND UNCONFIRMED. CHECK SERVER");
        r->message[strcspn(r->message,"\r\n")]=0;}
    }
  }
- done:g_idle_add(finish_on_main,r);return NULL;
+ g_idle_add(finish_on_main,r);return NULL;
 }
 static void begin_job(int type) {
  if(type==0&&status_inflight)return;
@@ -906,11 +861,8 @@ static void begin_job(int type) {
  if(type!=0&&type!=6&&type!=8&&power_inflight)return;
  if(type==0)status_inflight=1;else if(type==6)specs_inflight=1;else if(type==8)wolf_inflight=1;else power_inflight=1;
  Result*r=calloc(1,sizeof* r);
- int relay=type==1;
  if(r)r->type=type;
- if(!r || !now_host_job_target_capture(&r->target,
-                relay?cfg[2]:cfg[0],relay?cfg[3]:cfg[1],
-                relay?cfg[4]:"")){
+ if(!r || !now_host_job_target_capture(&r->target,cfg[0],cfg[1],"")){
    free(r);
    if(type==0)status_inflight=0;else if(type==6)specs_inflight=0;
    else if(type==8)wolf_inflight=0;else power_inflight=0;
@@ -920,7 +872,7 @@ static void begin_job(int type) {
  if(type==8)safe_copy(r->message,sizeof r->message,*wolf_probe_host?wolf_probe_host:cfg[0]);
  pthread_t t; if(pthread_create(&t,NULL,worker,r)==0)pthread_detach(t);else{free(r);if(type==0)status_inflight=0;else if(type==6)specs_inflight=0;else if(type==8)wolf_inflight=0;else power_inflight=0;}
 }
-static gboolean periodic(void*unused){(void)unused;begin_job(0);return 1;}
+static gboolean periodic(void*unused){(void)unused;if(!*cfg[0])first_setup(NULL);begin_job(0);return 1;}
 static void refresh(void){gtk_label_set_text(GTK_LABEL(indicator),"● CHECKING");begin_job(0);}
 static void on_power(void*widget,void*data){(void)widget;int n=(int)(long)data;
  if(n>0){const char*names[]={"","Sleep","Restart","Shut down"};
@@ -1487,10 +1439,12 @@ static gboolean direct_steam_projector(void){
 /* Check installed candidates off the GTK thread. Read-only listing must
  * succeed with the intended host before a stream is started. Never pair,
  * change host data, or retry a potentially successful stream launch here. */
-static int direct_steam_find_paired(DirectSteamLaunch *launch){
- for(int i=0;i<launch->count;i++){
-  char *argv[10];
-  int n=0;
+static gboolean direct_steam_candidate_has_steam(DirectSteamLaunch *launch,int i){
+  /* Qt can create its certificate even during a read-only CLI list.
+   * Restrict only this child process, never the desktop's global umask.
+   * All executable paths and arguments are passed positionally. */
+  char *argv[14]={"/bin/sh","-c","umask 077; exec \"$@\"","bruiser-moonlight"};
+  int n=4;
   if(launch->projector){
    argv[n++]="env";argv[n++]="QT_QPA_PLATFORM=xcb";argv[n++]="SDL_VIDEODRIVER=x11";
   }
@@ -1500,15 +1454,50 @@ static int direct_steam_find_paired(DirectSteamLaunch *launch){
   }
   argv[n++]="list";argv[n++]=launch->host;argv[n]=NULL;
   char output[16384];
-  if(now_run(argv,output,sizeof output,12)==0 && strstr(output,"Steam")){
-   return i;
-  }
- }
+  return now_run(argv,output,sizeof output,12)==0 && strstr(output,"Steam");
+}
+static int direct_steam_find_paired(DirectSteamLaunch *launch){
+ for(int i=0;i<launch->count;i++)
+  if(direct_steam_candidate_has_steam(launch,i))return i;
  return -1;
 }
 static void direct_steam_check(GTask *task,gpointer source,gpointer data,GCancellable *cancel){
  (void)source;(void)cancel;
- g_task_return_int(task,direct_steam_find_paired(data));
+ DirectSteamLaunch *launch=data;
+ int i=direct_steam_find_paired(launch);
+ GInetAddress *address=g_inet_address_new_from_string(launch->host);
+ gboolean tailnet=FALSE;
+ if(address && g_inet_address_get_family(address)==G_SOCKET_FAMILY_IPV4){
+  const guint8 *bytes=g_inet_address_to_bytes(address);
+  tailnet=bytes[0]==100 && (bytes[1]&0xc0)==0x40;
+ }
+ g_clear_object(&address);
+ if(tailnet && launch->count){
+  /* For Tailnet launches verify the exact client's persistent Steam
+   * workspace, even when it was paired by an earlier attempt. */
+  int selected=i<0?0:i;
+  char *argv[12];
+  int n=0;
+  if(launch->projector){
+   argv[n++]="env";argv[n++]="QT_QPA_PLATFORM=xcb";argv[n++]="SDL_VIDEODRIVER=x11";
+  }
+  argv[n++]="/usr/bin/python3";
+  argv[n++]="/usr/lib/optiplex-now/moonlight-auto-pair.py";
+  argv[n++]=launch->host;
+  argv[n++]="--ensure-workspace";
+  if(launch->flatpak[selected]){
+   argv[n++]="--mode";argv[n++]="flatpak";
+  }else{
+   argv[n++]="--executable";argv[n++]=launch->commands[selected];
+  }
+  argv[n]=NULL;
+  char result[256]={0};
+  if(now_run(argv,result,sizeof result,100)==0 && direct_steam_candidate_has_steam(launch,selected)){
+   /* Keep the verified executable, not another locally paired client. */
+   i=selected;
+  }else i=strstr(result,"WORKSPACE_UNAVAILABLE")?-3:-1;
+ }
+ g_task_return_int(task,i);
 }
 
 static void direct_steam_exited(GObject *source,GAsyncResult *result,gpointer unused){
@@ -1540,16 +1529,19 @@ static void direct_steam_ready(GObject *source,GAsyncResult *result,gpointer unu
  if(strcmp(launch->host,cfg[0])){
   managed_games_message("SERVER CHANGED. CLICK PLAY STEAM AGAIN");return;
  }
+ if(i==-3){
+  managed_games_message("STEAM WORKSPACE COULD NOT BE VERIFIED. CHECK MOONLIGHT PROFILE AND HOST");return;
+ }
  if(i<0 || i>=launch->count){
-  managed_games_message("NO PAIRED MOONLIGHT CLIENT CAN SEE STEAM. CHECK HOST CONNECTION");return;
+  managed_games_message("COULD NOT CONNECT STEAM THROUGH TAILSCALE. CHECK SERVER");return;
  }
  if(direct_steam_process || managed_games.running || managed_games.playing ||
     managed_games.observing || managed_games.reconcile_id ||
     managed_games.finished_observed || managed_games.stream_process){
   managed_games_message("GAMES SESSION ALREADY IN PROGRESS");return;
  }
- const gchar *argv[32];
- int n=0;
+ const gchar *argv[36]={"/bin/sh","-c","umask 077; exec \"$@\"","bruiser-moonlight"};
+ int n=4;
  argv[n++]=launch->commands[i];
  if(launch->flatpak[i]){
   argv[n++]="run";argv[n++]="com.moonlight_stream.Moonlight";
@@ -1601,8 +1593,8 @@ static DirectSteamLaunch *direct_steam_candidates(const char *host,gboolean pref
  const char *snap=access("/snap/bin/moonlight",X_OK)==0?"/snap/bin/moonlight":NULL;
  const char *portable=find_appimage();
  char *flatpak=g_find_program_in_path("flatpak");
+ if(*cfg[9])direct_steam_add(launch,portable,FALSE);
  if(launch->projector)direct_steam_add(launch,snap,FALSE);
- if(!launch->projector && *cfg[9])direct_steam_add(launch,portable,FALSE);
  direct_steam_add(launch,native,FALSE);
  direct_steam_add(launch,snap,FALSE);
  direct_steam_add(launch,portable,FALSE);
@@ -1645,8 +1637,8 @@ static void direct_steam_quit(GTask *task,gpointer source,gpointer data,GCancell
  DirectSteamLaunch *launch=data;
  int i=launch->known_pair?0:direct_steam_find_paired(launch);
  if(i<0 || i>=launch->count){g_task_return_int(task,-2);return;}
- char *argv[10];
- int n=0;
+ char *argv[14]={"/bin/sh","-c","umask 077; exec \"$@\"","bruiser-moonlight"};
+ int n=4;
  if(launch->projector){
   argv[n++]="env";argv[n++]="QT_QPA_PLATFORM=xcb";argv[n++]="SDL_VIDEODRIVER=x11";
  }
@@ -1720,6 +1712,44 @@ static void on_kill_wolf_stream(GtkWidget *widget,gpointer data){
  g_task_set_task_data(task,launch,direct_steam_launch_free);
  g_task_run_in_thread(task,direct_steam_quit);
  g_object_unref(task);
+}
+/* Open the same Moonlight variant used for streaming, not a second install.
+ * Before the first launch, honor the preferred candidate. Never pair or start
+ * streaming merely to open the settings UI. */
+static void open_moonlight_settings(GtkWidget*w,gpointer data){
+ (void)w;(void)data;
+ if(direct_steam_process || direct_steam_checking){
+  managed_games_message("END THE STREAM BEFORE OPENING MOONLIGHT SETTINGS");return;
+ }
+ DirectSteamLaunch *launch=direct_steam_candidates(cfg[0],TRUE);
+ if(!launch->count){
+  managed_games_message("INSTALL MOONLIGHT OR SELECT AN APPIMAGE IN SETTINGS");
+  direct_steam_launch_free(launch);return;
+ }
+ const gchar *argv[8]={"/bin/sh","-c","umask 077; exec \"$@\"","bruiser-moonlight",
+                       launch->commands[0],NULL,NULL,NULL};
+ if(launch->flatpak[0]){
+  argv[5]="run";argv[6]="com.moonlight_stream.Moonlight";
+ }
+ GSubprocessLauncher *launcher=g_subprocess_launcher_new(G_SUBPROCESS_FLAGS_NONE);
+ if(launch->projector){
+  g_subprocess_launcher_setenv(launcher,"QT_QPA_PLATFORM","xcb",TRUE);
+  g_subprocess_launcher_setenv(launcher,"SDL_VIDEODRIVER","x11",TRUE);
+ }
+ GError *error=NULL;
+ GSubprocess *process=g_subprocess_launcher_spawnv(launcher,argv,&error);
+ g_object_unref(launcher);
+ managed_games_message(process?"MOONLIGHT OPENED — SELECT THE GEAR ICON":
+                              "COULD NOT OPEN MOONLIGHT");
+ g_clear_object(&process);g_clear_error(&error);
+ direct_steam_launch_free(launch);
+}
+static void select_moonlight_appimage(GtkWidget*w,gpointer data){
+ (void)w;(void)data;
+ choose_appimage();
+ /* An explicit change supersedes the previous executable selection. */
+ g_clear_pointer(&direct_steam_last_command,g_free);
+ g_clear_pointer(&direct_steam_last_host,g_free);
 }
 static void open_games_settings(GtkWidget*w,gpointer data){
  (void)w;(void)data;
@@ -2933,6 +2963,8 @@ static void on_gpu_power_settings(GtkWidget *widget, gpointer data){
   .on_tail=G_CALLBACK(on_tail),
   .on_pair_click=G_CALLBACK(on_pair_click),
   .on_games_setup_from_settings=G_CALLBACK(on_games_setup_from_settings),
+  .on_moonlight_settings=G_CALLBACK(open_moonlight_settings),
+  .on_select_appimage=G_CALLBACK(select_moonlight_appimage),
   .on_web_gaming_settings=G_CALLBACK(on_web_gaming_settings),
   .on_web_gaming_admin=G_CALLBACK(on_web_gaming_admin),
   .on_web_gaming_maintenance=G_CALLBACK(on_web_gaming_maintenance),
@@ -3281,7 +3313,48 @@ static void on_wizard(void*w,void*p){(void)w;(void)p;
  gtk_widget_show_all(a);
  wizard_tailscale_poll(c);
 }
-static gboolean first_setup(void*unused) { on_wizard(NULL,unused);return 0; }
+/* Personal host discovery is read-only and never presents an enrollment
+ * wizard. Keep polling for Tailscale sign-in on an unconfigured client. */
+static gboolean personal_discovery_running=FALSE;
+static void personal_discovery_worker(GTask *task,gpointer source,gpointer data,GCancellable *cancel){
+ (void)source;(void)data;(void)cancel;
+ char *argv[]={"/usr/bin/python3","/usr/lib/optiplex-now/find-personal-server.py",NULL};
+ char output[512]={0};
+ if(now_run(argv,output,sizeof output,15)==0)
+  g_task_return_pointer(task,g_strdup(output),g_free);
+ else g_task_return_pointer(task,NULL,NULL);
+}
+static void personal_discovery_done(GObject *source,GAsyncResult *result,gpointer data){
+ (void)source;(void)data;
+ personal_discovery_running=FALSE;
+ char *reply=g_task_propagate_pointer(G_TASK(result),NULL);
+ if(*cfg[0]){g_free(reply);return;}
+ if(reply){
+  g_strchomp(reply);
+  char *sep=strchr(reply,'\t');
+  if(sep){
+   *sep++=0;
+   if(now_valid_host(reply)&&now_valid_user(sep)){
+    g_strlcpy(cfg[0],reply,sizeof cfg[0]);
+    g_strlcpy(cfg[1],sep,sizeof cfg[1]);
+    if(now_config_save()){tray_build_menu();refresh();}
+    else {cfg[0][0]=0;cfg[1][0]=0;}
+   }
+  }
+  g_free(reply);
+ }
+ if(!*cfg[0])say("CONNECT TAILSCALE — WAITING FOR YOUR BRUISER SERVER");
+}
+static gboolean first_setup(void *unused){
+ (void)unused;
+ if(!*cfg[0]&&!personal_discovery_running){
+  personal_discovery_running=TRUE;
+  GTask *task=g_task_new(NULL,NULL,personal_discovery_done,NULL);
+  g_task_run_in_thread(task,personal_discovery_worker);
+  g_object_unref(task);
+ }
+ return G_SOURCE_REMOVE;
+}
 
 static void fonts_register(void) {
  char path[PATH_MAX],file[PATH_MAX];const char *home=getenv("HOME");if(!home)home="/tmp";
@@ -3643,7 +3716,7 @@ int main(int argc,char**argv) {
  gtk_container_add(GTK_CONTAINER(dash_scroll),shell);
  gtk_stack_add_named(GTK_STACK(main_pages),dash_scroll,"dashboard");
  GtkWidget*games_page=now_games_page_new(G_CALLBACK(on_play_steam),
-  G_CALLBACK(open_games_settings),&games_page_status,G_CALLBACK(on_kill_wolf_stream));
+  G_CALLBACK(open_moonlight_settings),&games_page_status,G_CALLBACK(on_kill_wolf_stream));
  gtk_stack_add_named(GTK_STACK(main_pages),games_page,"games");
  gtk_widget_show_all(games_page);
  GtkWidget*downloads_page=now_downloads_page();
@@ -3780,6 +3853,6 @@ int main(int argc,char**argv) {
  else g_timeout_add(1800,initial_tray_check,NULL);
  g_timeout_add(300,reopen_check,NULL);
  g_timeout_add(15000,periodic,NULL);refresh();
- if(first_run)g_idle_add(first_setup,NULL); /* first run setup */
+ if(!*cfg[0])g_idle_add(first_setup,NULL); /* discover after Tailscale sign-in */
  gtk_main();subhub_close();return 0;
 }

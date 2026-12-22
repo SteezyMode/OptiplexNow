@@ -33,7 +33,7 @@ class OwnerOperationsTests(unittest.TestCase):
                 self.assertEqual(cmd[0],"ssh")
                 self.assertIn("StrictHostKeyChecking=yes",cmd)
                 self.assertIn("IdentitiesOnly=yes",cmd)
-                self.assertEqual(cmd[-1],"optiplex@100.121.156.34")
+                self.assertEqual(cmd[-1],"optiplex@192.0.2.10")
                 payload=json.loads(kw["input"])
                 self.assertEqual(payload["action"],"downloads_"+action)
                 if action=="add":
@@ -41,7 +41,7 @@ class OwnerOperationsTests(unittest.TestCase):
                     self.assertEqual(payload["relative"],"Movies/Horror")
                 return subprocess.CompletedProcess(cmd,0,json.dumps(result).encode(),b"")
             with patch.object(mod,"KEY",key):
-                return mod.fetch("100.121.156.34","optiplex",
+                return mod.fetch("192.0.2.10","optiplex",
                                  action,root,path,magnet,runner=runner)
 
     def test_owner_root_and_browse_genre_space_preserved(self):
@@ -74,7 +74,7 @@ class OwnerOperationsTests(unittest.TestCase):
                                         "gateway_healthy":True}]}
                 return subprocess.CompletedProcess(cmd,0,json.dumps(result).encode(),b"")
             with patch.object(mod,"KEY",key):
-                self.assertEqual(mod.fetch("100.121.156.34","optiplex",
+                self.assertEqual(mod.fetch("192.0.2.10","optiplex",
                                            "vpn",runner=runner),
                                  "VPN\tHEALTHY\tother")
 
@@ -104,9 +104,9 @@ class OwnerOperationsTests(unittest.TestCase):
                             "operation":"remove_delete"}
                 return subprocess.CompletedProcess(cmd,0,json.dumps(result).encode(),b"")
             with patch.object(mod,"KEY",key):
-                self.assertTrue(mod.fetch("100.121.156.34","optiplex","files","a"*40,
+                self.assertTrue(mod.fetch("192.0.2.10","optiplex","files","a"*40,
                                           runner=runner).startswith("FILES"))
-                self.assertEqual(mod.fetch("100.121.156.34","optiplex",
+                self.assertEqual(mod.fetch("192.0.2.10","optiplex",
                                    "manage","remove_delete","a"*40,
                                    runner=runner),"MANAGED")
             self.assertEqual(seen,[{"version":1,"action":"downloads_files",
@@ -120,7 +120,7 @@ class OwnerOperationsTests(unittest.TestCase):
             key=Path(tmp)/"owner";key.write_text("test only")
             with patch.object(mod,"KEY",key):
                 with self.assertRaises(ValueError):
-                    mod.fetch("100.121.156.34","optiplex","files","all",
+                    mod.fetch("192.0.2.10","optiplex","files","all",
                               runner=lambda *a,**kw:self.fail("Must reject before SSH"))
 
     def test_owner_can_create_games_folder_only_inside_approved_mount(self):
@@ -135,14 +135,14 @@ class OwnerOperationsTests(unittest.TestCase):
                 return subprocess.CompletedProcess(cmd,0,
                            json.dumps(result).encode(),b"")
             with patch.object(mod,"KEY",key):
-                self.assertEqual(mod.fetch("100.121.156.34","optiplex",
+                self.assertEqual(mod.fetch("192.0.2.10","optiplex",
                     "mkdir","bigdisk","","Games",runner=runner),"CREATED")
                 self.assertEqual(observed,[{"version":1,
                     "action":"downloads_mkdir","root":"bigdisk",
                     "relative":"","name":"Games"}])
                 for name in ("/etc","../Games","Games/Other","bad\nline",""):
                     with self.subTest(name=name),self.assertRaises(ValueError):
-                        mod.fetch("100.121.156.34","optiplex",
+                        mod.fetch("192.0.2.10","optiplex",
                            "mkdir","bigdisk","",name,
                            runner=lambda *a,**kw:self.fail("Unsafe SSH operation"))
         with self.assertRaises(ValueError):
@@ -159,12 +159,12 @@ class OwnerOperationsTests(unittest.TestCase):
                 return subprocess.CompletedProcess(cmd,0,
                     b'{"success":true,"status":"submitted"}',b"")
             with patch.object(mod,"KEY",key):
-                self.assertEqual(mod.fetch("100.121.156.34","optiplex","addpath",
+                self.assertEqual(mod.fetch("192.0.2.10","optiplex","addpath",
                       "/media/BigDisk/Movies/Horror",MAGNET,runner=runner),"SUBMITTED")
                 for path in ("../outside","/etc/../secret","//other/server",
                              "/media/BigDisk//Horror","/media/Bad\nPlace"):
                     with self.subTest(path=path),self.assertRaises(ValueError):
-                        mod.fetch("100.121.156.34","optiplex","addpath",
+                        mod.fetch("192.0.2.10","optiplex","addpath",
                                   path,MAGNET,runner=runner)
             self.assertEqual(seen,[{"version":1,"action":"downloads_add_path",
                                     "path":"/media/BigDisk/Movies/Horror",
@@ -185,7 +185,7 @@ class OwnerOperationsTests(unittest.TestCase):
                 with tempfile.TemporaryDirectory() as tmp:
                     key=Path(tmp)/"id";key.write_text("test only")
                     with patch.object(mod,"KEY",key),self.assertRaises(ValueError):
-                        mod.fetch("100.121.156.34","optiplex",action,root,path,
+                        mod.fetch("192.0.2.10","optiplex",action,root,path,
                                   magnet,runner=lambda *a,**kw:self.fail("SSH must not run"))
 
     def test_fake_response_cannot_grant_add_or_expose_paths(self):

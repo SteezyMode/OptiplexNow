@@ -37,6 +37,9 @@ shutil.copy2(root/'src/owner-games-client.py',pkg/'usr/lib/optiplex-now/owner-ga
 shutil.copy2(root/'src/now-theme.css',pkg/'usr/lib/optiplex-now/now-theme.css')
 shutil.copy2(root/'src/now_theme.py',pkg/'usr/lib/optiplex-now/now_theme.py')
 shutil.copy2(root/'src/find-servers.py',pkg/'usr/lib/optiplex-now/find-servers.py')
+shutil.copy2(root/'src/find-personal-server.py',pkg/'usr/lib/optiplex-now/find-personal-server.py')
+shutil.copy2(root/'src/personal-host-client.py',pkg/'usr/lib/optiplex-now/personal-host-client.py')
+shutil.copy2(root/'src/personal-wake-client.py',pkg/'usr/lib/optiplex-now/personal-wake-client.py')
 shutil.copy2(root/'src/tailscale-status.py',pkg/'usr/lib/optiplex-now/tailscale-status.py')
 shutil.copy2(root/'src/tailscale-install.py',pkg/'usr/lib/optiplex-now/tailscale-install.py')
 shutil.copy2(root/'src/ssh-authorize.py',pkg/'usr/lib/optiplex-now/ssh-authorize.py')
@@ -106,7 +109,8 @@ shutil.copy2(root/'src/owner-host-upgrade.py', pkg/'usr/lib/optiplex-now/owner-h
 # --enable-remote-approval flag and the already-reviewed forced-command broker.
 # Packaging never opens a listener, changes authorized_keys or grants Wolf access.
 for name in ('owner_enrollment.py','owner_games_enroll.py',
-             'tailnet_owner_identity.py','tailnet_enrollment.py',
+             'tailnet_owner_identity.py','tailnet_enrollment.py','personal_host_controls.py',
+             'tailnet_wake_relay.py',
              'owner_qr_approval.py',
              'moonlight_cert_identity.py', 'owner_certificate_attestation.py',
              'tailnet_wolf_review.py','tailnet_wolf_pair.py',

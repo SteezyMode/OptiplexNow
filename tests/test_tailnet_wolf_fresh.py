@@ -15,7 +15,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "server")]
 from owner_access import PolicyError
-from tailnet_wolf_fresh import FreshPairWindow
+from tailnet_wolf_fresh import FreshPairWindow, PersonalWorkspace
 from tailnet_enrollment import (
     make_handler, PAIR_PREPARE_ROUTE, PAIR_PENDING_ROUTE, PAIR_APPROVE_ROUTE)
 
@@ -215,6 +215,71 @@ class FreshPairClientTests(unittest.TestCase):
                 HOST, "pair", {
                     "index": 1, "client_ip": "192.168.1.1", "pin": "1234"},
                 connection=Conn)
+
+
+class PersonalWorkspaceTests(unittest.TestCase):
+    def setUp(self):
+        self.folders = {"101": "101", "202": "202"}
+        self.sessions, self.lobbies, self.posts = [], [], []
+        self.now = 0
+        self.proof = None
+        self.guard = PersonalWorkspace("101", "/not/read", clock=lambda: self.now,
+                                       verify=self.verify)
+
+    def verify(self, **kwargs):
+        self.proof = kwargs
+        return "202"
+
+    def api(self, method, path, body=None):
+        if path.endswith("/clients"):
+            return {"success": True, "clients": [
+                {"client_id": k, "app_state_folder": v} for k,v in self.folders.items()]}
+        if path.endswith("/sessions"):
+            return {"success": True, "sessions": self.sessions}
+        if path.endswith("/lobbies"):
+            return {"success": True, "lobbies": self.lobbies}
+        if path.endswith("/clients/settings"):
+            self.posts.append(body)
+            self.folders[body["client_id"]] = body["app_state_folder"]
+            return {"success": True}
+        raise AssertionError(path)
+
+    def challenge(self):
+        reply = self.guard.handle(PEER, SOURCE, {}, self.api)
+        return {"request_id": reply["request_id"], "certificate_pem": "test",
+                "signature_b64": "test"}
+
+    def test_exact_client_existing_folder_and_no_settings_change(self):
+        payload = self.challenge()
+        self.assertEqual(self.guard.handle(PEER, SOURCE, payload, self.api),
+                         {"success": True, "status": "ready"})
+        self.assertEqual(self.posts, [{"client_id":"202", "app_state_folder":"101",
+                                       "settings":None}])
+        self.assertEqual(self.proof["request_id"], payload["request_id"])
+        with self.assertRaises(PolicyError):
+            self.guard.handle(PEER, SOURCE, payload, self.api)
+        self.guard.handle(PEER, SOURCE, self.challenge(), self.api)
+        self.assertEqual(len(self.posts), 1)
+
+    def test_active_sessions_and_lobbies_block_change(self):
+        for attr in ("sessions", "lobbies"):
+            setattr(self, attr, [{}])
+            with self.assertRaises(PolicyError):
+                self.guard.handle(PEER, SOURCE, self.challenge(), self.api)
+            setattr(self, attr, [])
+        self.assertEqual(self.posts, [])
+
+    def test_wrong_peer_expired_or_custom_folder_denied(self):
+        payload = self.challenge()
+        with self.assertRaises(PolicyError):
+            self.guard.handle((PEER[0],"other"), SOURCE, payload, self.api)
+        self.now = 61
+        with self.assertRaises(PolicyError):
+            self.guard.handle(PEER, SOURCE, payload, self.api)
+        self.folders["202"] = "303"
+        with self.assertRaises(PolicyError):
+            self.guard.handle(PEER, SOURCE, self.challenge(), self.api)
+        self.assertEqual(self.posts, [])
 
 
 if __name__ == "__main__":

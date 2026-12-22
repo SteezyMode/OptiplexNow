@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Owner-authorized Jellyfin discovery for NOW's Videos button.
 
-Requests availability through the existing forced-command, per-device Games
-credential. Does not accept an arbitrary media URL from the remote host.
+Requests availability through the host's verified Tailscale owner service.
+Legacy non-Tailnet clients use the existing forced-command credential. Does not accept an arbitrary media URL from the remote host.
 The destination remains the selected, trusted NOW host. Only the host owner
 can optionally declare a bounded scheme, port and short URL base path.
 Jellyfin sign-in remains Jellyfin's own responsibility.
@@ -32,8 +32,7 @@ def valid_target(host, user):
         raise ValueError("Invalid user")
 
 
-def discover(host, user, *, runner=subprocess.run, connector=http.client.HTTPConnection):
-    valid_target(host, user)
+def legacy_discovery(host, user, runner):
     if KEY.is_symlink() or not KEY.is_file():
         raise ValueError("Unenrolled media device")
     mode = KEY.stat()
@@ -50,7 +49,36 @@ def discover(host, user, *, runner=subprocess.run, connector=http.client.HTTPCon
                       timeout=15, check=False)
     if response.returncode != 0 or len(response.stdout) > 1024:
         raise ValueError("Host media authorization failed")
-    data = json.loads(response.stdout)
+    return json.loads(response.stdout)
+
+
+def is_tailnet_host(host):
+    try:
+        ip = ipaddress.ip_address(host)
+        return ip.version == 4 and ip in ipaddress.ip_network("100.64.0.0/10") and str(ip) != "100.100.100.100"
+    except ValueError:
+        return False
+
+
+def discover(host, user, *, runner=subprocess.run, connector=http.client.HTTPConnection,
+             broker_connector=http.client.HTTPConnection):
+    valid_target(host, user)
+    tailnet = is_tailnet_host(host)
+    if tailnet:
+        # The server verifies the real peer through Tailscale WhoIs; no SSH
+        # key, device approval, or fallback on a denied request.
+        conn = broker_connector(host, 18793, timeout=8)
+        try:
+            conn.request("GET", "/v1/owner/media", headers={"Accept": "application/json"})
+            reply = conn.getresponse()
+            raw = reply.read(1025)
+            if reply.status != 200 or len(raw) > 1024:
+                raise ValueError("Host media authorization failed")
+            data = json.loads(raw)
+        finally:
+            conn.close()
+    else:
+        data = legacy_discovery(host, user, runner)
     if (not isinstance(data, dict) or data.get("success") is not True
             or data.get("service") != "jellyfin"
             or data.get("available") is not True):
@@ -60,6 +88,8 @@ def discover(host, user, *, runner=subprocess.run, connector=http.client.HTTPCon
     # Older deployed beta hosts omit server_id; retain legacy 8096 access until
     # they can be upgraded, but do not claim identity binding for that path.
     expected_id = data.get("server_id")
+    if tailnet and expected_id is None:
+        raise ValueError("Missing authenticated Jellyfin identity")
     if expected_id is not None and (not isinstance(expected_id, str)
                                     or not re.fullmatch(
                                         r"[A-Za-z0-9_-]{1,128}", expected_id)):
@@ -110,7 +140,7 @@ def main():
     try:
         selected = discover(args.host, args.user)
     except (OSError, ValueError, subprocess.TimeoutExpired, KeyError,
-            TypeError, json.JSONDecodeError):
+            TypeError, json.JSONDecodeError, http.client.HTTPException):
         print("unavailable")
         return 1
     if selected.get("legacy"):

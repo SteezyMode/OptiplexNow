@@ -34,6 +34,24 @@ class FakePair:
 
 
 class AutoPairTests(unittest.TestCase):
+    def test_launcher_passes_exact_executable(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as temporary:
+            executable = Path(temporary) / "Moonlight.AppImage"
+            executable.touch()
+            executable.chmod(0o700)
+            with mock.patch.object(module, "own_tailnet_address", return_value=PEER), \
+                 mock.patch.object(module, "ensure_paired", return_value="PAIRED") as pair:
+                self.assertEqual(module.main([HOST, "--executable", str(executable)]), 0)
+                pair.assert_called_once_with(HOST, PEER, [str(executable)])
+
+    def test_launcher_rejects_missing_executable(self):
+        with mock.patch.object(module, "own_tailnet_address", return_value=PEER), \
+             mock.patch.object(module, "ensure_paired") as pair:
+            with self.assertRaises(ValueError):
+                module.main([HOST, "--executable", "/nonexistent/moonlight"])
+            pair.assert_not_called()
+
     def test_existing_paired_moonlight_is_not_repaired_or_probed_for_wolf(self):
         def no_wolf(*_args):
             self.fail("No Wolf API call for an already paired machine")
@@ -44,6 +62,7 @@ class AutoPairTests(unittest.TestCase):
                                       runner=runner, spawn=no_spawn)
         self.assertEqual(status, "ALREADY_PAIRED")
         self.assertEqual(runner.call_args.args[0], ["moonlight", "list", HOST])
+        self.assertEqual(runner.call_args.kwargs["umask"], 0o077)
 
     def test_owner_fresh_pair_prepared_before_start_and_verified_after(self):
         events = []
@@ -74,6 +93,7 @@ class AutoPairTests(unittest.TestCase):
             events.append(("moonlight", argv))
             self.assertEqual(argv, ["moonlight", "pair", HOST, "--pin", "0423"])
             self.assertTrue(kwargs["close_fds"])
+            self.assertEqual(kwargs["umask"], 0o077)
             return proc
         status = module.ensure_paired(HOST, PEER, MOON, invoke=invoke,
                                       runner=run, spawn=spawn,
@@ -139,10 +159,18 @@ class AutoPairTests(unittest.TestCase):
                 pin_factory=lambda: "1234")
         self.assertTrue(proc.terminated)
 
-    def test_rejects_self_host_wrong_ip_and_malformed_pin(self):
-        with self.assertRaisesRegex(ValueError, "own local Wolf"):
-            module.ensure_paired(PEER, PEER, MOON,
-                runner=lambda *_a, **_k: self.fail("Must not connect"))
+    def test_local_host_uses_same_verified_pairing_flow(self):
+        runner = mock.Mock(return_value=SimpleNamespace(returncode=0))
+        self.assertEqual(module.ensure_paired(HOST, HOST, MOON, runner=runner),
+                         "ALREADY_PAIRED")
+        def denied(*args):
+            raise ValueError("Owner pairing denied")
+        with self.assertRaisesRegex(ValueError, "Owner pairing denied"):
+            module.ensure_paired(HOST, HOST, MOON, invoke=denied,
+                runner=lambda *_a, **_k: SimpleNamespace(returncode=1),
+                spawn=lambda *_a, **_k: self.fail("Denied local pairing must not start"))
+
+    def test_rejects_wrong_ip_and_malformed_pin(self):
         for address in ("127.0.0.1", "100.100.100.100", "evil.invalid"):
             with self.subTest(address=address):
                 with self.assertRaises(ValueError):

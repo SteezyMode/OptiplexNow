@@ -5,9 +5,10 @@ No GUI or installer side effects. The HOST must already run the existing
 opt-in tailnet_enrollment broker with *fresh owner Wolf pairing* enabled.
 Only the broker can authorize a Tailscale owner peer; this helper cannot
 enroll a Bruiser device, grant managed Games/Downloads or trust a shared node.
-Not invoked by the shipped launcher until hardware validation.
+The launcher can invoke this helper for a fresh Moonlight client.
 """
 import argparse
+import http.client
 import importlib.util
 import ipaddress
 import json
@@ -91,7 +92,7 @@ def _paired(host, moonlight, runner):
     # 'list' is positive evidence of an existing paired Moonlight identity.
     result = runner([*moonlight, "list", host], stdin=subprocess.DEVNULL,
                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                    timeout=15, check=False)
+                    timeout=15, check=False, umask=0o077)
     return result.returncode == 0
 
 
@@ -102,8 +103,8 @@ def ensure_paired(host, own_ip, moonlight, *, invoke=owner_wolf,
     """Pair only a fresh, verified owner node. Never grant Bruiser permissions."""
     host = tailnet_address(host)
     own_ip = tailnet_address(own_ip)
-    if host == own_ip:
-        raise ValueError("Host cannot pair its own local Wolf client")
+    # Self-hosted desktop clients use the same verified Tailscale broker
+    # and matching pending-request source as remote owner clients.
     if _paired(host, moonlight, runner):
         return "ALREADY_PAIRED"
 
@@ -122,7 +123,7 @@ def ensure_paired(host, own_ip, moonlight, *, invoke=owner_wolf,
     # The PIN is not a password and is valid for this single pairing attempt.
     process = spawn([*moonlight, "pair", host, "--pin", pin],
                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL, close_fds=True)
+                    stderr=subprocess.DEVNULL, close_fds=True, umask=0o077)
     succeeded = False
     try:
         deadline = clock() + 30
@@ -170,16 +171,70 @@ def ensure_paired(host, own_ip, moonlight, *, invoke=owner_wolf,
                 process.wait(timeout=2)
 
 
+def ensure_workspace(host, moonlight, *, connection=http.client.HTTPConnection):
+    """Select the persisted owner Steam folder using the exact client's key."""
+    def request(payload):
+        client = connection(host, 18793, timeout=25)
+        try:
+            client.request("POST", "/v1/owner/wolf-workspace",
+                           json.dumps(payload), {"Content-Type": "application/json"})
+            response = client.getresponse()
+            raw = response.read(4097)
+            if response.status != 200 or len(raw) > 4096:
+                raise ValueError("Personal Steam workspace unavailable")
+            result = json.loads(raw)
+            if not isinstance(result, dict) or result.get("success") is not True:
+                raise ValueError("Personal Steam workspace refused")
+            return result
+        finally:
+            client.close()
+    spec = importlib.util.spec_from_file_location(
+        "now_moonlight_identity", Path(__file__).with_name("moonlight-identity-proof.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    home = Path.home()
+    root = (home / ".var/app/com.moonlight_stream.Moonlight/config"
+            if moonlight[1:2] == ["run"] else
+            Path(os.environ.get("XDG_CONFIG_HOME", str(home / ".config"))))
+    path = root / "Moonlight Game Streaming Project" / "Moonlight.conf"
+    challenge = request({})
+    if set(challenge) != {"success", "request_id", "code", "fingerprint"}:
+        raise ValueError("Invalid personal Steam challenge")
+    proof = module.sign_for_request(path, module.enrollment_challenge(
+        challenge["request_id"], challenge["code"], challenge["fingerprint"]))
+    if request({"request_id": challenge["request_id"], **proof}) != {
+            "success": True, "status": "ready"}:
+        raise ValueError("Steam workspace verification failed")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("host", help="The configured OptiPlex Tailscale IPv4")
     parser.add_argument("--mode", choices=("native", "flatpak", "appimage"),
                         default="native")
     parser.add_argument("--appimage", default=None)
+    parser.add_argument("--executable", help="Exact Moonlight executable selected by the launcher")
+    parser.add_argument("--ensure-workspace", action="store_true")
     args = parser.parse_args(argv)
     own_ip = own_tailnet_address()
-    command = moonlight_command(args.mode, args.appimage)
-    print(ensure_paired(args.host, own_ip, command))
+    if args.executable:
+        executable = Path(args.executable)
+        if (not executable.is_absolute() or not executable.is_file()
+                or not os.access(executable, os.X_OK)):
+            raise ValueError("Selected Moonlight executable is unavailable")
+        command = [str(executable)]
+    else:
+        command = moonlight_command(args.mode, args.appimage)
+    result = ensure_paired(args.host, own_ip, command)
+    if args.ensure_workspace:
+        try:
+            ensure_workspace(tailnet_address(args.host), command)
+        except (OSError, ValueError, KeyError, TypeError, RuntimeError,
+                http.client.HTTPException, subprocess.TimeoutExpired):
+            # Do not print details containing certificate/private-key data.
+            print("WORKSPACE_UNAVAILABLE")
+            return 2
+    print(result)
     return 0
 
 

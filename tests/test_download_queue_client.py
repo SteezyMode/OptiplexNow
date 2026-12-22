@@ -24,11 +24,11 @@ class QueueClientTests(unittest.TestCase):
                 self.assertEqual(cmd[0], "ssh")
                 self.assertIn("IdentitiesOnly=yes", cmd)
                 self.assertIn("StrictHostKeyChecking=yes", cmd)
-                self.assertEqual(cmd[-1], "optiplex@100.121.156.34")
+                self.assertEqual(cmd[-1], "optiplex@192.0.2.10")
                 self.assertEqual(kwargs["input"], b'{"version":1,"action":"downloads_queue"}\n')
                 return subprocess.CompletedProcess(cmd, status, payload, b"")
             with patch.object(mod, "KEY", key):
-                return mod.fetch("100.121.156.34", "optiplex", runner=runner, include_port=include_port, native=native)
+                return mod.fetch("192.0.2.10", "optiplex", runner=runner, include_port=include_port, native=native)
 
     def test_sanitized_queue_display(self):
         payload = json.dumps({"success":True,"service":"qbittorrent",
@@ -107,7 +107,7 @@ class QueueClientTests(unittest.TestCase):
                 self.fail("SSH must not run without the restricted key")
             with patch.object(mod, "KEY", missing):
                 with self.assertRaisesRegex(ValueError, "device key unavailable"):
-                    mod.fetch("100.121.156.34", "optiplex", runner=no_ssh)
+                    mod.fetch("192.0.2.10", "optiplex", runner=no_ssh)
 
     def test_invalid_host_and_user(self):
         self.assertFalse(mod.valid_host("-oProxyCommand=anything"))

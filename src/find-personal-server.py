@@ -42,9 +42,12 @@ def discover(status, check=probe):
     if type(owner) is not int or owner <= 0:
         return None
     addresses = set()
-    for peer in peers.values():
+    # A host running its own desktop app is also a valid candidate. The
+    # same authenticated HTTP probe must succeed; local IP alone grants nothing.
+    candidates = [(self_node, True)] + [(peer, False) for peer in peers.values()]
+    for peer, local in candidates:
         if (not isinstance(peer, dict) or peer.get("UserID") != owner
-                or peer.get("Tags") or peer.get("Online") is not True):
+                or peer.get("Tags") or (not local and peer.get("Online") is not True)):
             continue
         for raw in peer.get("TailscaleIPs") or []:
             try:

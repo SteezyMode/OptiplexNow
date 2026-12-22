@@ -62,6 +62,7 @@ class AutoPairTests(unittest.TestCase):
                                       runner=runner, spawn=no_spawn)
         self.assertEqual(status, "ALREADY_PAIRED")
         self.assertEqual(runner.call_args.args[0], ["moonlight", "list", HOST])
+        self.assertEqual(runner.call_args.kwargs["umask"], 0o077)
 
     def test_owner_fresh_pair_prepared_before_start_and_verified_after(self):
         events = []
@@ -92,6 +93,7 @@ class AutoPairTests(unittest.TestCase):
             events.append(("moonlight", argv))
             self.assertEqual(argv, ["moonlight", "pair", HOST, "--pin", "0423"])
             self.assertTrue(kwargs["close_fds"])
+            self.assertEqual(kwargs["umask"], 0o077)
             return proc
         status = module.ensure_paired(HOST, PEER, MOON, invoke=invoke,
                                       runner=run, spawn=spawn,

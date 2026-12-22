@@ -210,12 +210,12 @@ static void complete(GObject *source,GAsyncResult *res,gpointer data){
  if(queue_label){
    if(accepted)gtk_label_set_text(GTK_LABEL(queue_label),"Current downloads");
    else gtk_label_set_text(GTK_LABEL(queue_label),
-     "Owner service request failed. Check restricted device approval and server/downloads availability. Ordinary SSH and Moonlight pairing are separate.");
+     "Downloads request failed. Check Tailscale and server availability. Steam streaming is independent.");
    if(!accepted){
      queue_has_data=FALSE;
      now_downloads_queue_view_message(queue_view,"Download queue unavailable.");
      if(status_label)gtk_label_set_text(GTK_LABEL(status_label),
-       "DOWNLOADS NOT AVAILABLE — SEE AUTHORIZATION DETAILS BELOW");
+       "DOWNLOADS NOT AVAILABLE — CHECK SERVER");
    }else if(status_label){
      queue_has_data=TRUE;
      gtk_label_set_text(GTK_LABEL(status_label),"QUEUE UPDATED");

@@ -157,10 +157,18 @@ class AutoPairTests(unittest.TestCase):
                 pin_factory=lambda: "1234")
         self.assertTrue(proc.terminated)
 
-    def test_rejects_self_host_wrong_ip_and_malformed_pin(self):
-        with self.assertRaisesRegex(ValueError, "own local Wolf"):
-            module.ensure_paired(PEER, PEER, MOON,
-                runner=lambda *_a, **_k: self.fail("Must not connect"))
+    def test_local_host_uses_same_verified_pairing_flow(self):
+        runner = mock.Mock(return_value=SimpleNamespace(returncode=0))
+        self.assertEqual(module.ensure_paired(HOST, HOST, MOON, runner=runner),
+                         "ALREADY_PAIRED")
+        def denied(*args):
+            raise ValueError("Owner pairing denied")
+        with self.assertRaisesRegex(ValueError, "Owner pairing denied"):
+            module.ensure_paired(HOST, HOST, MOON, invoke=denied,
+                runner=lambda *_a, **_k: SimpleNamespace(returncode=1),
+                spawn=lambda *_a, **_k: self.fail("Denied local pairing must not start"))
+
+    def test_rejects_wrong_ip_and_malformed_pin(self):
         for address in ("127.0.0.1", "100.100.100.100", "evil.invalid"):
             with self.subTest(address=address):
                 with self.assertRaises(ValueError):

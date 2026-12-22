@@ -30,6 +30,7 @@ ALLOWED = frozenset({
     ("POST", "/api/v1/lobbies/create"),
     ("POST", "/api/v1/lobbies/join"),
     ("POST", "/api/v1/lobbies/stop"),
+    ("POST", "/api/v1/clients/settings"),
 })
 
 
@@ -45,6 +46,13 @@ def check_request(method, path, body=None):
         raise WolfSocketError("GET requests must not contain a body")
     if method == "POST" and not isinstance(body, dict):
         raise WolfSocketError("Wolf POST requires a JSON object")
+    if path == "/api/v1/clients/settings" and body != {}:
+        if (set(body) != {"client_id", "app_state_folder", "settings"} or
+                body["settings"] is not None or any(
+                   not isinstance(body[k], str) or not 1 <= len(body[k]) <= 20
+                   or not body[k].isascii() or not body[k].isdecimal()
+                   for k in ("client_id", "app_state_folder"))):
+            raise WolfSocketError("Invalid personal workspace assignment")
     serialized = (json.dumps(body, separators=(",", ":")).encode("utf-8")
                   if body is not None else b"")
     if len(serialized) > MAX_REQUEST:

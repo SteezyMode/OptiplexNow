@@ -92,7 +92,7 @@ def _paired(host, moonlight, runner):
     # 'list' is positive evidence of an existing paired Moonlight identity.
     result = runner([*moonlight, "list", host], stdin=subprocess.DEVNULL,
                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                    timeout=15, check=False)
+                    timeout=15, check=False, umask=0o077)
     return result.returncode == 0
 
 
@@ -123,7 +123,7 @@ def ensure_paired(host, own_ip, moonlight, *, invoke=owner_wolf,
     # The PIN is not a password and is valid for this single pairing attempt.
     process = spawn([*moonlight, "pair", host, "--pin", pin],
                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL, close_fds=True)
+                    stderr=subprocess.DEVNULL, close_fds=True, umask=0o077)
     succeeded = False
     try:
         deadline = clock() + 30
@@ -227,7 +227,13 @@ def main(argv=None):
         command = moonlight_command(args.mode, args.appimage)
     result = ensure_paired(args.host, own_ip, command)
     if args.ensure_workspace:
-        ensure_workspace(tailnet_address(args.host), command)
+        try:
+            ensure_workspace(tailnet_address(args.host), command)
+        except (OSError, ValueError, KeyError, TypeError, RuntimeError,
+                http.client.HTTPException, subprocess.TimeoutExpired):
+            # Do not print details containing certificate/private-key data.
+            print("WORKSPACE_UNAVAILABLE")
+            return 2
     print(result)
     return 0
 

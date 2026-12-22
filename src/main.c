@@ -1508,7 +1508,30 @@ static int direct_steam_find_paired(DirectSteamLaunch *launch){
 }
 static void direct_steam_check(GTask *task,gpointer source,gpointer data,GCancellable *cancel){
  (void)source;(void)cancel;
- g_task_return_int(task,direct_steam_find_paired(data));
+ DirectSteamLaunch *launch=data;
+ int i=direct_steam_find_paired(launch);
+ if(i<0 && launch->count){
+  /* No PIN dialog: the host verifies this Tailnet owner and approves
+   * Moonlight's protocol handshake internally. Try only one preferred
+   * client; an unknown result must not trigger another pairing attempt. */
+  char *argv[12];
+  int n=0;
+  if(launch->projector){
+   argv[n++]="env";argv[n++]="QT_QPA_PLATFORM=xcb";argv[n++]="SDL_VIDEODRIVER=x11";
+  }
+  argv[n++]="/usr/bin/python3";
+  argv[n++]="/usr/lib/optiplex-now/moonlight-auto-pair.py";
+  argv[n++]=launch->host;
+  if(launch->flatpak[0]){
+   argv[n++]="--mode";argv[n++]="flatpak";
+  }else{
+   argv[n++]="--executable";argv[n++]=launch->commands[0];
+  }
+  argv[n]=NULL;
+  if(now_run(argv,NULL,0,100)==0)
+   i=direct_steam_find_paired(launch);
+ }
+ g_task_return_int(task,i);
 }
 
 static void direct_steam_exited(GObject *source,GAsyncResult *result,gpointer unused){
@@ -1541,7 +1564,7 @@ static void direct_steam_ready(GObject *source,GAsyncResult *result,gpointer unu
   managed_games_message("SERVER CHANGED. CLICK PLAY STEAM AGAIN");return;
  }
  if(i<0 || i>=launch->count){
-  managed_games_message("NO PAIRED MOONLIGHT CLIENT CAN SEE STEAM. CHECK HOST CONNECTION");return;
+  managed_games_message("COULD NOT CONNECT STEAM THROUGH TAILSCALE. CHECK SERVER");return;
  }
  if(direct_steam_process || managed_games.running || managed_games.playing ||
     managed_games.observing || managed_games.reconcile_id ||

@@ -21,6 +21,9 @@ def restricted_ssh_argv(host, user, key):
     ]
 
 import json
+import http.client
+import ipaddress
+import sys
 import os
 from pathlib import Path
 import pwd
@@ -64,4 +67,60 @@ def is_local_owner_target(host, user):
 def downloads_transport_argv(host, user, key):
     if is_local_owner_target(host, user):
         return ["/usr/bin/python3", LOCAL_HELPER]
+    if is_tailnet_target(host):
+        return ["/usr/bin/python3", str(Path(__file__).resolve()), host]
     return restricted_ssh_argv(host, user, key)
+
+def is_tailnet_target(host):
+    try:
+        ip = ipaddress.ip_address(host)
+        return (ip.version == 4 and ip in ipaddress.ip_network("100.64.0.0/10")
+                and str(ip) != "100.100.100.100")
+    except (ValueError, TypeError):
+        return False
+
+
+def tailnet_request(host, payload, emit, *, connection=http.client.HTTPConnection):
+    """Transport only. Each request is authorized by the host's Tailscale WhoIs."""
+    if not is_tailnet_target(host) or not isinstance(payload, bytes) or len(payload) > 2048:
+        raise ValueError("Invalid Tailnet Downloads request")
+    request = json.loads(payload)
+    if (not isinstance(request, dict) or not isinstance(request.get("action"), str)
+            or not request["action"].startswith("downloads_")):
+        raise ValueError("Not a Downloads request")
+    client = connection(host, 18793, timeout=65)
+    try:
+        client.request("POST", "/v1/owner/downloads", body=payload,
+                       headers={"Content-Type": "application/json"})
+        response = client.getresponse()
+        if response.status != 200:
+            raise ValueError("Tailnet owner Downloads unavailable")
+        if request.get("stream") is True:
+            for _ in range(128):
+                line = response.readline(262145)
+                if not line:
+                    return
+                if len(line) > 262144 or not line.endswith(b"\n"):
+                    raise ValueError("Invalid Downloads stream")
+                emit(line)
+            if response.read(1):
+                raise ValueError("Downloads stream exceeds limit")
+        else:
+            body = response.read(262145)
+            if not body or len(body) > 262144:
+                raise ValueError("Invalid Downloads response")
+            emit(body + b"\n")
+    finally:
+        client.close()
+
+
+if __name__ == "__main__":
+    try:
+        if len(sys.argv) != 2:
+            raise ValueError("Expected one Tailnet host")
+        def emit(data):
+            sys.stdout.buffer.write(data)
+            sys.stdout.buffer.flush()
+        tailnet_request(sys.argv[1], sys.stdin.buffer.read(2049), emit)
+    except (OSError, ValueError, TypeError, http.client.HTTPException):
+        sys.exit(1)

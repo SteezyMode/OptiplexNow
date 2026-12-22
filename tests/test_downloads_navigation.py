@@ -215,7 +215,7 @@ class DownloadsNavigationContract(unittest.TestCase):
         self.assertIn("Videos URL (override)", SETTINGS)
         self.assertIn("Music URL (optional)", SETTINGS)
         self.assertIn("Downloads URL (override)", SETTINGS)
-        self.assertIn("GtkWidget*dest=i<2?gt:advanced_grid;", SETTINGS)
+        self.assertIn("GtkWidget*dest=i==0?gt:advanced_grid;", SETTINGS)
         # A fresh setup must never wipe old or imported service settings.
         self.assertIn("if (preset_loaded)", WIZARD)
         self.assertIn('snprintf(config[5 + i], CONFIG_VALUE_SIZE, "%s", urls[i]);', WIZARD)

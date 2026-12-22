@@ -27,6 +27,18 @@ class DiscoveryTests(unittest.TestCase):
         self.assertEqual(module.discover(data, probe), ("100.64.1.2", "owner"))
         self.assertEqual(checked, ["100.64.1.2"])
 
+    def test_host_can_discover_itself_and_still_requires_valid_broker(self):
+        data = status({})
+        data["Self"]["TailscaleIPs"] = ["100.64.1.2"]
+        self.assertEqual(module.discover(data, lambda ip: (ip, "owner")),
+                         ("100.64.1.2", "owner"))
+        self.assertIsNone(module.discover(data, lambda ip: None))
+
+    def test_self_and_remote_host_are_ambiguous(self):
+        data = status({"a": peer("100.64.1.3")})
+        data["Self"]["TailscaleIPs"] = ["100.64.1.2"]
+        self.assertIsNone(module.discover(data, lambda ip: (ip, "owner")))
+
     def test_ambiguous_hosts_are_not_selected(self):
         data = status({"a": peer("100.64.1.2"), "b": peer("100.64.1.3")})
         self.assertIsNone(module.discover(data, lambda ip: (ip, "owner")))

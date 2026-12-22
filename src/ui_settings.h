@@ -38,6 +38,8 @@ typedef struct {
     GCallback on_tail;
     GCallback on_pair_click;
     GCallback on_games_setup_from_settings;
+    GCallback on_moonlight_settings;
+    GCallback on_select_appimage;
     GCallback on_web_gaming_settings;
     GCallback on_web_gaming_admin;
     GCallback on_web_gaming_maintenance;

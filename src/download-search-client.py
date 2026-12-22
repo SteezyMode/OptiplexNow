@@ -7,7 +7,7 @@ import re
 import subprocess
 import sys
 
-from download_owner_transport import downloads_transport_argv, is_local_owner_target
+from download_owner_transport import downloads_transport_argv, is_local_owner_target, is_tailnet_target
 
 KEY = Path.home() / ".local/share/optiplex-now/games-client/id_ed25519"
 MAX_RESPONSE = 262144
@@ -95,7 +95,7 @@ def fetch(host, user, query, *, category="all", full=False, runner=subprocess.ru
     if type(full) is not bool:
         raise ValueError("Invalid search depth")
     category=checked_category(category)
-    if not valid_host(host) or not valid_user(user) or (not KEY.is_file() and not is_local_owner_target(host,user)):
+    if not valid_host(host) or not valid_user(user) or (not KEY.is_file() and not is_local_owner_target(host,user) and not is_tailnet_target(host)):
         raise ValueError("Approved NOW host or device unavailable")
     if (not isinstance(query,str) or not 2 <= len(query.strip()) <= 96
             or any(ord(c)<32 or ord(c)==127 for c in query)):
@@ -128,7 +128,7 @@ def stream_fetch(host, user, query, *, category="all", popen=subprocess.Popen):
     responsible for authentication and search-job lifecycle. Do not expose
     private endpoints, cookies, or unvalidated upstream JSON to GTK.
     """
-    if not valid_host(host) or not valid_user(user) or (not KEY.is_file() and not is_local_owner_target(host,user)):
+    if not valid_host(host) or not valid_user(user) or (not KEY.is_file() and not is_local_owner_target(host,user) and not is_tailnet_target(host)):
         raise ValueError("Approved NOW host or device unavailable")
     category=checked_category(category)
     if (not isinstance(query,str) or not 2 <= len(query.strip()) <= 96

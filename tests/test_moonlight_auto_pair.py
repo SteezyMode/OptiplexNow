@@ -34,6 +34,24 @@ class FakePair:
 
 
 class AutoPairTests(unittest.TestCase):
+    def test_launcher_passes_exact_executable(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as temporary:
+            executable = Path(temporary) / "Moonlight.AppImage"
+            executable.touch()
+            executable.chmod(0o700)
+            with mock.patch.object(module, "own_tailnet_address", return_value=PEER), \
+                 mock.patch.object(module, "ensure_paired", return_value="PAIRED") as pair:
+                self.assertEqual(module.main([HOST, "--executable", str(executable)]), 0)
+                pair.assert_called_once_with(HOST, PEER, [str(executable)])
+
+    def test_launcher_rejects_missing_executable(self):
+        with mock.patch.object(module, "own_tailnet_address", return_value=PEER), \
+             mock.patch.object(module, "ensure_paired") as pair:
+            with self.assertRaises(ValueError):
+                module.main([HOST, "--executable", "/nonexistent/moonlight"])
+            pair.assert_not_called()
+
     def test_existing_paired_moonlight_is_not_repaired_or_probed_for_wolf(self):
         def no_wolf(*_args):
             self.fail("No Wolf API call for an already paired machine")

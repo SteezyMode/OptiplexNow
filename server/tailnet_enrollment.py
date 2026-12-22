@@ -41,6 +41,7 @@ PAIR_PREPARE_ROUTE = "/v1/owner/wolf-pair/prepare"
 PROOF_ROUTE = "/v1/owner/enrollment/certificate-proof"
 MUSIC_ROUTE = "/v1/owner/music/access"
 CONNECTION_ROUTE = "/v1/owner/connection"
+MEDIA_ROUTE = "/v1/owner/media"
 DOWNLOADS_ROUTE = "/v1/owner/downloads"
 HOST_CONTROL_ROUTE = "/v1/owner/host-control"
 MAX_DOWNLOAD_REPLY = 262144
@@ -357,6 +358,22 @@ def make_handler(owner_user_id, state_dir, *, verify=verify_owner_peer,
                 self._send(400, {"success": False, "status": "denied"})
 
         def do_GET(self):
+            if self.path == MEDIA_ROUTE:
+                if not self._verified_owner():
+                    self._send(403, {"success": False, "status": "forbidden"})
+                    return
+                try:
+                    config = _read_private_config()
+                    if config["enabled"] is not True or config["legacy_links_reviewed"] is not True:
+                        raise PolicyError("Host owner services not enabled")
+                    from media_endpoint import inspect_local_jellyfin
+                    media = inspect_local_jellyfin()
+                    # Public instance ID and same-host route only; no tokens.
+                    media.pop("name", None)
+                    self._send(200, {"success": True, **media})
+                except (OSError, PolicyError, ValueError, TypeError, KeyError):
+                    self._send(409, {"success": False, "status": "unavailable"})
+                return
             if self.path == CONNECTION_ROUTE:
                 if not self._verified_owner():
                     self._send(403, {"success": False, "status": "forbidden"})

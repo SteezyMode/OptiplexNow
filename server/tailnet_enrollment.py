@@ -12,6 +12,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 import os
 import pwd
+import subprocess
 import sys
 
 from tailnet_owner_identity import (own_tailnet_ipv4, pinned_owner_id,
@@ -41,6 +42,7 @@ PROOF_ROUTE = "/v1/owner/enrollment/certificate-proof"
 MUSIC_ROUTE = "/v1/owner/music/access"
 CONNECTION_ROUTE = "/v1/owner/connection"
 DOWNLOADS_ROUTE = "/v1/owner/downloads"
+HOST_CONTROL_ROUTE = "/v1/owner/host-control"
 MAX_DOWNLOAD_REPLY = 262144
 MAX_BODY = 1024
 MAX_PROOF_BODY = 11000
@@ -71,6 +73,7 @@ def make_handler(owner_user_id, state_dir, *, verify=verify_owner_peer,
         def _send(self, status, data):
             body = json.dumps(data, separators=(",", ":")).encode("ascii")
             limit = (MAX_DOWNLOAD_REPLY if self.path == DOWNLOADS_ROUTE else
+                     32768 if self.path == HOST_CONTROL_ROUTE else
                      8192 if self.path == MUSIC_ROUTE else MAX_RESPONSE)
             if len(body) > limit:
                 body = b'{"success":false,"status":"unavailable"}'
@@ -177,7 +180,7 @@ def make_handler(owner_user_id, state_dir, *, verify=verify_owner_peer,
         def do_POST(self):
             if self.path not in (ROUTE, APPROVE_ROUTE, PAIR_APPROVE_ROUTE,
                                   PAIR_PREPARE_ROUTE, PAIRED_CANDIDATE_ROUTE,
-                                  PROOF_ROUTE, MUSIC_ROUTE, DOWNLOADS_ROUTE):
+                                  PROOF_ROUTE, MUSIC_ROUTE, DOWNLOADS_ROUTE, HOST_CONTROL_ROUTE):
                 self._send(404, {"success": False, "status": "not_found"})
                 return
             identity = self._verified_owner()
@@ -205,6 +208,15 @@ def make_handler(owner_user_id, state_dir, *, verify=verify_owner_peer,
                 obj = self._read_json(
                     MAX_PROOF_BODY if self.path == PROOF_ROUTE else
                     2048 if self.path == DOWNLOADS_ROUTE else MAX_BODY)
+                if self.path == HOST_CONTROL_ROUTE:
+                    if os.geteuid() == 0 or os.getuid() != os.geteuid():
+                        raise PolicyError("Owner service account required")
+                    config = _read_private_config()
+                    if config["enabled"] is not True or config["legacy_links_reviewed"] is not True:
+                        raise PolicyError("Host owner services not enabled")
+                    from personal_host_controls import execute
+                    self._send(200, execute(obj))
+                    return
                 if self.path == DOWNLOADS_ROUTE:
                     self._downloads(obj)
                     return
@@ -341,7 +353,7 @@ def make_handler(owner_user_id, state_dir, *, verify=verify_owner_peer,
                 # Avoid returning Wolf secrets or the host file paths.
                 self._send(200, {"success": True, "status": "approved"})
             except (OSError, PolicyError, ValueError, TypeError, UnicodeError,
-                    KeyError, RuntimeError):
+                    KeyError, RuntimeError, subprocess.TimeoutExpired):
                 self._send(400, {"success": False, "status": "denied"})
 
         def do_GET(self):

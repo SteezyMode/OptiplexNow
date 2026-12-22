@@ -162,6 +162,8 @@ class WolfProtocolTests(unittest.TestCase):
         for method, path, payload in (
             ("POST", "/api/v1/sessions/stop", {}),
             ("POST", "/api/v1/clients/settings", {}),
+            ("POST", "/api/v1/clients/settings", {"client_id":"123","app_state_folder":"../../unsafe","settings":None}),
+            ("POST", "/api/v1/clients/settings", {"client_id":"123","app_state_folder":"456","settings":{"run_uid":0}}),
             ("POST", "/api/v1/pair/client", {}),
             ("DELETE", "/api/v1/lobbies", None),
             ("POST", "/api/v1/lobbies/join", None),
@@ -175,6 +177,10 @@ class WolfProtocolTests(unittest.TestCase):
         # allowlisted, not an arbitrary Wolf administration request.
         self.assertEqual(
             check_request("GET", "/api/v1/openapi-schema"), b"")
+
+    def test_personal_workspace_assignment_only_allows_folder_pointer(self):
+        payload = {"client_id":"123","app_state_folder":"456","settings":None}
+        self.assertEqual(json.loads(check_request("POST", "/api/v1/clients/settings", payload)), payload)
 
     def test_invalid_http_framing_never_reports_success(self):
         raws = [

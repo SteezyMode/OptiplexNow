@@ -26,7 +26,7 @@ from wolf_docker_adapter import WolfDockerAPI
 from tailnet_wolf_pair import (pending_owner_wolf, pair_owner_wolf,
                               host_wolf_pair_api)
 from tailnet_pair_witness import PairingWitness
-from tailnet_wolf_fresh import FreshPairWindow
+from tailnet_wolf_fresh import FreshPairWindow, PersonalWorkspace
 from owner_access import paired_client_ids
 from owner_certificate_attestation import record_proof, witnessed_candidate
 
@@ -39,6 +39,7 @@ PAIR_PENDING_ROUTE = "/v1/owner/wolf-pair/pending"
 PAIR_APPROVE_ROUTE = "/v1/owner/wolf-pair/approve"
 PAIR_PREPARE_ROUTE = "/v1/owner/wolf-pair/prepare"
 PROOF_ROUTE = "/v1/owner/enrollment/certificate-proof"
+WORKSPACE_ROUTE = "/v1/owner/wolf-workspace"
 MUSIC_ROUTE = "/v1/owner/music/access"
 CONNECTION_ROUTE = "/v1/owner/connection"
 MEDIA_ROUTE = "/v1/owner/media"
@@ -58,7 +59,9 @@ def make_handler(owner_user_id, state_dir, *, verify=verify_owner_peer,
                  witness=None, require_fresh_pairing=False, fresh_window=None,
                  pending=pending_requests, wolf_config=None,
                  approver_node_id=None, owner_music_enabled=False,
-                 music_issue=None):
+                 music_issue=None, personal_workspace_folder=None):
+    workspace = (PersonalWorkspace(personal_workspace_folder, wolf_config)
+                 if personal_workspace_folder else None)
     witness = witness if witness is not None else PairingWitness()
     fresh_window = fresh_window if fresh_window is not None else FreshPairWindow()
 
@@ -181,7 +184,8 @@ def make_handler(owner_user_id, state_dir, *, verify=verify_owner_peer,
         def do_POST(self):
             if self.path not in (ROUTE, APPROVE_ROUTE, PAIR_APPROVE_ROUTE,
                                   PAIR_PREPARE_ROUTE, PAIRED_CANDIDATE_ROUTE,
-                                  PROOF_ROUTE, MUSIC_ROUTE, DOWNLOADS_ROUTE, HOST_CONTROL_ROUTE):
+                                  PROOF_ROUTE, MUSIC_ROUTE, DOWNLOADS_ROUTE, HOST_CONTROL_ROUTE,
+                                  WORKSPACE_ROUTE):
                 self._send(404, {"success": False, "status": "not_found"})
                 return
             identity = self._verified_owner()
@@ -207,8 +211,13 @@ def make_handler(owner_user_id, state_dir, *, verify=verify_owner_peer,
                 return
             try:
                 obj = self._read_json(
-                    MAX_PROOF_BODY if self.path == PROOF_ROUTE else
+                    MAX_PROOF_BODY if self.path in (PROOF_ROUTE, WORKSPACE_ROUTE) else
                     2048 if self.path == DOWNLOADS_ROUTE else MAX_BODY)
+                if self.path == WORKSPACE_ROUTE:
+                    if workspace is None or not owner_pair_enabled or not require_fresh_pairing:
+                        raise PolicyError("Personal workspace is not enabled")
+                    self._send(200, workspace.handle(identity, self.client_address[0], obj, wolf_factory()))
+                    return
                 if self.path == HOST_CONTROL_ROUTE:
                     if os.geteuid() == 0 or os.getuid() != os.geteuid():
                         raise PolicyError("Owner service account required")
@@ -485,8 +494,13 @@ def main(argv=None):
                         help="EXPERIMENTAL: only approve new pairing requests after owner-prepared baseline")
     parser.add_argument("--enable-owner-music", action="store_true",
                         help="Allow only the pinned owner account to provision and renew Music on its nodes")
+    parser.add_argument("--personal-workspace-folder", help="Existing host-pinned shared Steam folder ID")
     args = parser.parse_args(argv)
     try:
+        if args.personal_workspace_folder and (not args.wolf_config or not args.require_fresh_wolf_pairing):
+            raise PolicyError("Personal workspace needs trusted Wolf config and silent pairing")
+        if args.personal_workspace_folder:
+            PersonalWorkspace(args.personal_workspace_folder, args.wolf_config)
         if args.require_fresh_wolf_pairing and not args.enable_owner_wolf_pairing:
             raise ValueError("Fresh request proof requires owner pairing endpoint")
         if args.enable_remote_approval and not args.approver_node_id_file:
@@ -499,8 +513,8 @@ def main(argv=None):
         if args.enable_owner_music and (config["enabled"] is not True or config["legacy_links_reviewed"] is not True):
             raise PolicyError("Music requires a reviewed owner host")
         if args.wolf_config:
-            if not args.enable_remote_approval:
-                raise PolicyError("Certificate proof needs explicit remote owner approval")
+            if not args.enable_remote_approval and not args.personal_workspace_folder:
+                raise PolicyError("Certificate proof needs an enabled owner feature")
             from moonlight_cert_identity import _paired_host_certs
             _paired_host_certs(args.wolf_config)
         if not args.serve:
@@ -514,7 +528,8 @@ def main(argv=None):
                 require_fresh_pairing=args.require_fresh_wolf_pairing,
                 wolf_config=args.wolf_config,
                 approver_node_id=approver_node,
-                owner_music_enabled=args.enable_owner_music)) as server:
+                owner_music_enabled=args.enable_owner_music,
+                personal_workspace_folder=args.personal_workspace_folder)) as server:
             server.timeout = 3
             print("Owner staging enabled on the host's Tailscale address only.")
             server.serve_forever(poll_interval=0.2)

@@ -56,7 +56,31 @@ class RestrictedDownloadsTransport(unittest.TestCase):
         with patch.object(transport, "is_local_owner_target", return_value=False):
             self.assertEqual(transport.downloads_transport_argv(
                 "100.121.156.34", "optiplex", key),
-                restricted_ssh_argv("100.121.156.34", "optiplex", key))
+                ["/usr/bin/python3", str(Path(transport.__file__).resolve()), "100.121.156.34"])
+            self.assertEqual(transport.downloads_transport_argv("192.168.1.4", "optiplex", key),
+                restricted_ssh_argv("192.168.1.4", "optiplex", key))
+
+    def test_tailnet_request_no_key_and_no_ssh_fallback(self):
+        import json
+        from unittest.mock import Mock
+        client = Mock()
+        reply = client.getresponse.return_value
+        reply.status = 200
+        reply.read.return_value = b'{"success":true}'
+        connect = Mock(return_value=client)
+        output = []
+        data = b'{"version":1,"action":"downloads_queue"}'
+        transport.tailnet_request("100.64.1.2", data, output.append, connection=connect)
+        self.assertEqual(output, [b'{"success":true}\n'])
+        connect.assert_called_once_with("100.64.1.2", 18793, timeout=65)
+        client.request.assert_called_once_with("POST", "/v1/owner/downloads",
+                                              body=data, headers={"Content-Type":"application/json"})
+        reply.status = 403
+        with self.assertRaises(ValueError):
+            transport.tailnet_request("100.64.1.2", data, output.append, connection=connect)
+        self.assertEqual(len(output), 1)
+        with self.assertRaises(ValueError):
+            transport.tailnet_request("192.168.1.2", data, output.append, connection=connect)
 
     def test_local_bypass_denied_for_root_and_other_user(self):
         with patch.object(transport.os, "getuid", return_value=0):

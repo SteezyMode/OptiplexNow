@@ -46,7 +46,7 @@ def check_request(method, path, body=None):
         raise WolfSocketError("GET requests must not contain a body")
     if method == "POST" and not isinstance(body, dict):
         raise WolfSocketError("Wolf POST requires a JSON object")
-    if path == "/api/v1/clients/settings" and body != {}:
+    if path == "/api/v1/clients/settings":
         if (set(body) != {"client_id", "app_state_folder", "settings"} or
                 body["settings"] is not None or any(
                    not isinstance(body[k], str) or not 1 <= len(body[k]) <= 20
@@ -139,7 +139,8 @@ def main(argv=None):
         raise WolfSocketError("Unsupported Wolf API invocation")
     method, path = args
     # Reject method and path before reading stdin.
-    check_request(method, path, {} if method == "POST" else None)
+    if (method, path) not in ALLOWED:
+        raise WolfSocketError("Wolf API operation is not allowlisted")
     body = None
     if method == "POST":
         raw = sys.stdin.buffer.read(MAX_REQUEST + 1)

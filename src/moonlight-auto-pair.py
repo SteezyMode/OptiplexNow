@@ -5,7 +5,7 @@ No GUI or installer side effects. The HOST must already run the existing
 opt-in tailnet_enrollment broker with *fresh owner Wolf pairing* enabled.
 Only the broker can authorize a Tailscale owner peer; this helper cannot
 enroll a Bruiser device, grant managed Games/Downloads or trust a shared node.
-Not invoked by the shipped launcher until hardware validation.
+The launcher can invoke this helper for a fresh Moonlight client.
 """
 import argparse
 import importlib.util
@@ -176,9 +176,17 @@ def main(argv=None):
     parser.add_argument("--mode", choices=("native", "flatpak", "appimage"),
                         default="native")
     parser.add_argument("--appimage", default=None)
+    parser.add_argument("--executable", help="Exact Moonlight executable selected by the launcher")
     args = parser.parse_args(argv)
     own_ip = own_tailnet_address()
-    command = moonlight_command(args.mode, args.appimage)
+    if args.executable:
+        executable = Path(args.executable)
+        if (not executable.is_absolute() or not executable.is_file()
+                or not os.access(executable, os.X_OK)):
+            raise ValueError("Selected Moonlight executable is unavailable")
+        command = [str(executable)]
+    else:
+        command = moonlight_command(args.mode, args.appimage)
     print(ensure_paired(args.host, own_ip, command))
     return 0
 

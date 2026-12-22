@@ -2831,14 +2831,14 @@ static void settings_save(GtkWidget *widget, gpointer data)
 }
 static void on_gpu_power_settings(GtkWidget *widget, gpointer data){
   (void)widget;(void)data;
-  if(!now_valid_host(cfg[0])||!now_valid_user(cfg[1])){
-    say("SET A VALID SERVER ADDRESS AND SSH USER IN SETTINGS");return;
+  if(!now_valid_host(cfg[0])){
+    say("SET A VALID TAILSCALE SERVER ADDRESS IN SETTINGS");return;
   }
   const char *helper="/usr/lib/optiplex-now/gpu-power-ui.py";
   if(!g_file_test(helper,G_FILE_TEST_IS_REGULAR)){
     say("GPU CONTROLS NOT INSTALLED. UPDATE YOUR Bruiser CLIENT.");return;
   }
-  gchar *args[]={"/usr/bin/python3",(gchar *)helper,cfg[0],cfg[1],NULL};
+  gchar *args[]={"/usr/bin/python3",(gchar *)helper,cfg[0],NULL};
   GError *error=NULL;
   if(!g_spawn_async(NULL,args,NULL,G_SPAWN_DEFAULT,NULL,NULL,NULL,&error)){
     say("COULD NOT OPEN GPU CONTROLS");
@@ -3856,3 +3856,4 @@ int main(int argc,char**argv) {
  if(!*cfg[0])g_idle_add(first_setup,NULL); /* discover after Tailscale sign-in */
  gtk_main();subhub_close();return 0;
 }
+

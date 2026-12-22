@@ -56,6 +56,8 @@ class CombinedGamesUITests(unittest.TestCase):
         self.assertNotIn('STEAM LAUNCH PROFILE', SOURCE)
         probe = SOURCE.split('static gboolean direct_steam_candidate_has_steam(', 1)[1].split('static void direct_steam_exited', 1)[0]
         self.assertIn('argv[n++]="list"', probe)
+        self.assertIn('umask 077; exec', probe)
+        self.assertIn('WORKSPACE_UNAVAILABLE', probe)
         self.assertIn('now_run(argv,output,sizeof output,12)==0', probe)
         self.assertIn('strstr(output,"Steam")', probe)
         self.assertIn('argv[n++]="--ensure-workspace"', probe)

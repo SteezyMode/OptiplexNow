@@ -21,7 +21,7 @@ class CombinedGamesUITests(unittest.TestCase):
         self.assertIn('gtk_stack_add_named(GTK_STACK(main_pages),settings_view,"settings");', SETTINGS)
         self.assertIn('gtk_stack_add_named(GTK_STACK(main_pages),software_scroll,"software");', SOURCE)
         self.assertIn('GtkWidget*games_page=now_games_page_new(G_CALLBACK(on_play_steam),', SOURCE)
-        self.assertIn('G_CALLBACK(open_games_settings),&games_page_status,G_CALLBACK(on_kill_wolf_stream));', SOURCE)
+        self.assertIn('G_CALLBACK(open_moonlight_settings),&games_page_status,G_CALLBACK(on_kill_wolf_stream));', SOURCE)
         self.assertIn('if(!stop && !status_only)on_owner_enrollment(NULL,NULL);', SOURCE)
         self.assertIn('src/ui_games.c', MAKE)
         launch = SOURCE.split('static void launch_steam(void){', 1)[1].split('static void on_play_steam', 1)[0]
@@ -75,7 +75,7 @@ class CombinedGamesUITests(unittest.TestCase):
 
     def test_kill_wolf_stream_reuses_paired_client_and_never_retries_quit(self):
         view = (ROOT / "src/ui_games.c").read_text(encoding="utf-8")
-        self.assertIn('gtk_button_new_with_label("KILL WOLF STREAM")', view)
+        self.assertIn('gtk_button_new_with_label("END STREAM")', view)
         self.assertIn('g_signal_connect(kill,"clicked",on_kill,NULL)', view)
         worker = SOURCE.split('static void direct_steam_quit(', 1)[1].split('static void direct_steam_quit_done', 1)[0]
         self.assertIn('launch->known_pair?0:direct_steam_find_paired(launch)', worker)

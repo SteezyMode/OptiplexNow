@@ -119,6 +119,7 @@ static int flatpak_has(const char *id);
 static void on_games_setup(void*w,void*p);
 static void on_owner_enrollment(GtkWidget*w,gpointer data);
 static void on_wizard(void*w,void*p);
+static gboolean first_setup(void *unused);
 static void open_downloads_page(void);
 static void on_settings(void*w,void*p);
 static void open_games_settings(GtkWidget*w,gpointer data);
@@ -920,7 +921,7 @@ static void begin_job(int type) {
  if(type==8)safe_copy(r->message,sizeof r->message,*wolf_probe_host?wolf_probe_host:cfg[0]);
  pthread_t t; if(pthread_create(&t,NULL,worker,r)==0)pthread_detach(t);else{free(r);if(type==0)status_inflight=0;else if(type==6)specs_inflight=0;else if(type==8)wolf_inflight=0;else power_inflight=0;}
 }
-static gboolean periodic(void*unused){(void)unused;begin_job(0);return 1;}
+static gboolean periodic(void*unused){(void)unused;if(!*cfg[0])first_setup(NULL);begin_job(0);return 1;}
 static void refresh(void){gtk_label_set_text(GTK_LABEL(indicator),"● CHECKING");begin_job(0);}
 static void on_power(void*widget,void*data){(void)widget;int n=(int)(long)data;
  if(n>0){const char*names[]={"","Sleep","Restart","Shut down"};
@@ -3304,7 +3305,48 @@ static void on_wizard(void*w,void*p){(void)w;(void)p;
  gtk_widget_show_all(a);
  wizard_tailscale_poll(c);
 }
-static gboolean first_setup(void*unused) { on_wizard(NULL,unused);return 0; }
+/* Personal host discovery is read-only and never presents an enrollment
+ * wizard. Keep polling for Tailscale sign-in on an unconfigured client. */
+static gboolean personal_discovery_running=FALSE;
+static void personal_discovery_worker(GTask *task,gpointer source,gpointer data,GCancellable *cancel){
+ (void)source;(void)data;(void)cancel;
+ char *argv[]={"/usr/bin/python3","/usr/lib/optiplex-now/find-personal-server.py",NULL};
+ char output[512]={0};
+ if(now_run(argv,output,sizeof output,15)==0)
+  g_task_return_pointer(task,g_strdup(output),g_free);
+ else g_task_return_pointer(task,NULL,NULL);
+}
+static void personal_discovery_done(GObject *source,GAsyncResult *result,gpointer data){
+ (void)source;(void)data;
+ personal_discovery_running=FALSE;
+ char *reply=g_task_propagate_pointer(G_TASK(result),NULL);
+ if(*cfg[0]){g_free(reply);return;}
+ if(reply){
+  g_strchomp(reply);
+  char *sep=strchr(reply,'\t');
+  if(sep){
+   *sep++=0;
+   if(now_valid_host(reply)&&now_valid_user(sep)){
+    g_strlcpy(cfg[0],reply,sizeof cfg[0]);
+    g_strlcpy(cfg[1],sep,sizeof cfg[1]);
+    if(now_config_save()){tray_build_menu();refresh();}
+    else {cfg[0][0]=0;cfg[1][0]=0;}
+   }
+  }
+  g_free(reply);
+ }
+ if(!*cfg[0])say("CONNECT TAILSCALE — WAITING FOR YOUR BRUISER SERVER");
+}
+static gboolean first_setup(void *unused){
+ (void)unused;
+ if(!*cfg[0]&&!personal_discovery_running){
+  personal_discovery_running=TRUE;
+  GTask *task=g_task_new(NULL,NULL,personal_discovery_done,NULL);
+  g_task_run_in_thread(task,personal_discovery_worker);
+  g_object_unref(task);
+ }
+ return G_SOURCE_REMOVE;
+}
 
 static void fonts_register(void) {
  char path[PATH_MAX],file[PATH_MAX];const char *home=getenv("HOME");if(!home)home="/tmp";
@@ -3803,6 +3845,6 @@ int main(int argc,char**argv) {
  else g_timeout_add(1800,initial_tray_check,NULL);
  g_timeout_add(300,reopen_check,NULL);
  g_timeout_add(15000,periodic,NULL);refresh();
- if(first_run)g_idle_add(first_setup,NULL); /* first run setup */
+ if(!*cfg[0])g_idle_add(first_setup,NULL); /* discover after Tailscale sign-in */
  gtk_main();subhub_close();return 0;
 }

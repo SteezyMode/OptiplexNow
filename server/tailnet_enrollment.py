@@ -10,6 +10,8 @@ explicit owner confirmation. No installation by a client .deb.
 import argparse
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
+import os
+import pwd
 import sys
 
 from tailnet_owner_identity import (own_tailnet_ipv4, pinned_owner_id,
@@ -37,6 +39,7 @@ PAIR_APPROVE_ROUTE = "/v1/owner/wolf-pair/approve"
 PAIR_PREPARE_ROUTE = "/v1/owner/wolf-pair/prepare"
 PROOF_ROUTE = "/v1/owner/enrollment/certificate-proof"
 MUSIC_ROUTE = "/v1/owner/music/access"
+CONNECTION_ROUTE = "/v1/owner/connection"
 MAX_BODY = 1024
 MAX_PROOF_BODY = 11000
 MAX_RESPONSE = 512
@@ -291,6 +294,17 @@ def make_handler(owner_user_id, state_dir, *, verify=verify_owner_peer,
                 self._send(400, {"success": False, "status": "denied"})
 
         def do_GET(self):
+            if self.path == CONNECTION_ROUTE:
+                if not self._verified_owner():
+                    self._send(403, {"success": False, "status": "forbidden"})
+                    return
+                # Discover the actual service account, never client input.
+                if os.geteuid() == 0:
+                    self._send(409, {"success": False, "status": "unavailable"})
+                    return
+                self._send(200, {"success": True, "version": 1,
+                                 "user": pwd.getpwuid(os.geteuid()).pw_name})
+                return
             if self.path.startswith(PAGE_PREFIX):
                 page_peer = self._verified_owner()
                 if (not remote_approve_enabled or not page_peer or

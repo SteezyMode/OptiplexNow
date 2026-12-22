@@ -103,8 +103,8 @@ def ensure_paired(host, own_ip, moonlight, *, invoke=owner_wolf,
     """Pair only a fresh, verified owner node. Never grant Bruiser permissions."""
     host = tailnet_address(host)
     own_ip = tailnet_address(own_ip)
-    if host == own_ip:
-        raise ValueError("Host cannot pair its own local Wolf client")
+    # Self-hosted desktop clients use the same verified Tailscale broker
+    # and matching pending-request source as remote owner clients.
     if _paired(host, moonlight, runner):
         return "ALREADY_PAIRED"
 

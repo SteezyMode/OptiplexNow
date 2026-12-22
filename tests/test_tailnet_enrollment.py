@@ -160,6 +160,26 @@ class ServerStagingTests(unittest.TestCase):
             self.assertEqual(self.post({"version": 1, "action": "start"}, path=path)[0], 400)
             download.assert_called_once()
 
+    def test_media_discovery_requires_verified_owner_and_no_wolf_session(self):
+        def get():
+            connection = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=2)
+            try:
+                connection.request("GET", "/v1/owner/media")
+                result = connection.getresponse()
+                return result.status, json.loads(result.read())
+            finally:
+                connection.close()
+        with patch("tailnet_enrollment._read_private_config",
+                   return_value={"enabled": True, "legacy_links_reviewed": True}), \
+             patch("media_endpoint.inspect_local_jellyfin",
+                   return_value={"service":"jellyfin","available":True,"server_id":"one"}) as probe:
+            self.is_owner = False
+            self.assertEqual(get()[0], 403)
+            probe.assert_not_called()
+            self.is_owner = True
+            self.assertEqual(get(), (200, {"success":True,"service":"jellyfin","available":True,"server_id":"one"}))
+            probe.assert_called_once_with()
+
     def test_payload_cannot_choose_owner_or_wolf_client(self):
         for payload in ({"version": 1, "public_key": "k", "client_id": "1001"},
                         {"version": 1, "public_key": "k", "owner_id": OWNER},

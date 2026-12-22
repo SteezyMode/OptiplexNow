@@ -1585,8 +1585,8 @@ static DirectSteamLaunch *direct_steam_candidates(const char *host,gboolean pref
  const char *snap=access("/snap/bin/moonlight",X_OK)==0?"/snap/bin/moonlight":NULL;
  const char *portable=find_appimage();
  char *flatpak=g_find_program_in_path("flatpak");
+ if(*cfg[9])direct_steam_add(launch,portable,FALSE);
  if(launch->projector)direct_steam_add(launch,snap,FALSE);
- if(!launch->projector && *cfg[9])direct_steam_add(launch,portable,FALSE);
  direct_steam_add(launch,native,FALSE);
  direct_steam_add(launch,snap,FALSE);
  direct_steam_add(launch,portable,FALSE);
@@ -1704,6 +1704,43 @@ static void on_kill_wolf_stream(GtkWidget *widget,gpointer data){
  g_task_set_task_data(task,launch,direct_steam_launch_free);
  g_task_run_in_thread(task,direct_steam_quit);
  g_object_unref(task);
+}
+/* Open the same Moonlight variant used for streaming, not a second install.
+ * Before the first launch, honor the preferred candidate. Never pair or start
+ * streaming merely to open the settings UI. */
+static void open_moonlight_settings(GtkWidget*w,gpointer data){
+ (void)w;(void)data;
+ if(direct_steam_process || direct_steam_checking){
+  managed_games_message("END THE STREAM BEFORE OPENING MOONLIGHT SETTINGS");return;
+ }
+ DirectSteamLaunch *launch=direct_steam_candidates(cfg[0],TRUE);
+ if(!launch->count){
+  managed_games_message("INSTALL MOONLIGHT OR SELECT AN APPIMAGE IN SETTINGS");
+  direct_steam_launch_free(launch);return;
+ }
+ const gchar *argv[4]={launch->commands[0],NULL,NULL,NULL};
+ if(launch->flatpak[0]){
+  argv[1]="run";argv[2]="com.moonlight_stream.Moonlight";
+ }
+ GSubprocessLauncher *launcher=g_subprocess_launcher_new(G_SUBPROCESS_FLAGS_NONE);
+ if(launch->projector){
+  g_subprocess_launcher_setenv(launcher,"QT_QPA_PLATFORM","xcb",TRUE);
+  g_subprocess_launcher_setenv(launcher,"SDL_VIDEODRIVER","x11",TRUE);
+ }
+ GError *error=NULL;
+ GSubprocess *process=g_subprocess_launcher_spawnv(launcher,argv,&error);
+ g_object_unref(launcher);
+ managed_games_message(process?"MOONLIGHT OPENED — SELECT THE GEAR ICON":
+                              "COULD NOT OPEN MOONLIGHT");
+ g_clear_object(&process);g_clear_error(&error);
+ direct_steam_launch_free(launch);
+}
+static void select_moonlight_appimage(GtkWidget*w,gpointer data){
+ (void)w;(void)data;
+ choose_appimage();
+ /* An explicit change supersedes the previous executable selection. */
+ g_clear_pointer(&direct_steam_last_command,g_free);
+ g_clear_pointer(&direct_steam_last_host,g_free);
 }
 static void open_games_settings(GtkWidget*w,gpointer data){
  (void)w;(void)data;
@@ -2917,6 +2954,8 @@ static void on_gpu_power_settings(GtkWidget *widget, gpointer data){
   .on_tail=G_CALLBACK(on_tail),
   .on_pair_click=G_CALLBACK(on_pair_click),
   .on_games_setup_from_settings=G_CALLBACK(on_games_setup_from_settings),
+  .on_moonlight_settings=G_CALLBACK(open_moonlight_settings),
+  .on_select_appimage=G_CALLBACK(select_moonlight_appimage),
   .on_web_gaming_settings=G_CALLBACK(on_web_gaming_settings),
   .on_web_gaming_admin=G_CALLBACK(on_web_gaming_admin),
   .on_web_gaming_maintenance=G_CALLBACK(on_web_gaming_maintenance),
@@ -3668,7 +3707,7 @@ int main(int argc,char**argv) {
  gtk_container_add(GTK_CONTAINER(dash_scroll),shell);
  gtk_stack_add_named(GTK_STACK(main_pages),dash_scroll,"dashboard");
  GtkWidget*games_page=now_games_page_new(G_CALLBACK(on_play_steam),
-  G_CALLBACK(open_games_settings),&games_page_status,G_CALLBACK(on_kill_wolf_stream));
+  G_CALLBACK(open_moonlight_settings),&games_page_status,G_CALLBACK(on_kill_wolf_stream));
  gtk_stack_add_named(GTK_STACK(main_pages),games_page,"games");
  gtk_widget_show_all(games_page);
  GtkWidget*downloads_page=now_downloads_page();

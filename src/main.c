@@ -3698,10 +3698,7 @@ int main(int argc,char**argv) {
  g_signal_connect(downloads_tab,"clicked",G_CALLBACK(on_downloads_tab),NULL);
  now_nav_mark_tab(downloads_tab,"downloads");
  add(nav,downloads_tab,0);
- GtkWidget*assistant_tab=button("ASSISTANT","navtab");
- now_nav_bind_link(assistant_tab,main_pages,"assistant");
- now_nav_mark_tab(assistant_tab,"assistant");
- add(nav,assistant_tab,0);
+
  GtkWidget*settings_tab=button("SETTINGS","navtab");
  g_signal_connect(settings_tab,"clicked",G_CALLBACK(on_settings),NULL);
  now_nav_mark_tab(settings_tab,"settings");
@@ -3757,16 +3754,7 @@ int main(int argc,char**argv) {
  add(videos_home,video_advanced,0);
  gtk_stack_add_named(GTK_STACK(main_pages),videos_home,"videos");
  gtk_widget_show_all(videos_home);
- GtkWidget*assistant_home=gtk_box_new(GTK_ORIENTATION_VERTICAL,14);
- gtk_container_set_border_width(GTK_CONTAINER(assistant_home),20);
- GtkWidget*assistant_intro=label("Your local assistant, hosted on your server.","helper");
- gtk_label_set_line_wrap(GTK_LABEL(assistant_intro),TRUE);add(assistant_home,assistant_intro,0);
- GtkWidget*assistant_button=button("OPEN ASSISTANT  ↗","tile");
- gtk_widget_set_size_request(assistant_button,-1,56);
- g_signal_connect(assistant_button,"clicked",G_CALLBACK(assistant_open),NULL);
- add(assistant_home,assistant_button,0);
- gtk_stack_add_named(GTK_STACK(main_pages),assistant_home,"assistant");
- gtk_widget_show_all(assistant_home);
+
  /* A separate, optional GTK library view; no new host privileges.
   * Real catalog browsing uses the upstream OpenSubsonic app-password API.
   * Native playback and tray controls are gated on later physical tests. */
